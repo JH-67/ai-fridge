@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp } from '../context/AppContext';
 
@@ -21,7 +21,7 @@ export default function Header() {
   const [tempApiKey, setTempApiKey] = useState(apiKey);
   const [newUserName, setNewUserName] = useState('');
 
-  const currentUserName = users.find(u => u.id === currentUser)?.name || '?ъ슜??;
+  const currentUserName = users.find(u => u.id === currentUser)?.name || 'User';
 
   const handleSaveKey = (e) => {
     e.preventDefault();
@@ -52,7 +52,7 @@ export default function Header() {
             </div>
             <div>
               <span className="font-extrabold text-lg sm:text-xl tracking-tight text-light-primary">
-                ?됱옣怨?span className="text-emerald-500">ON</span>
+                AI Fridge <span className="text-emerald-500">ON</span>
               </span>
             </div>
           </button>
@@ -61,7 +61,7 @@ export default function Header() {
           <button
             onClick={() => setShowUserModal(true)}
             className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-mint-surface border border-sage-tint text-light-primary hover:bg-sage-tint text-xs font-bold transition-all cursor-pointer"
-            title="?됱옣怨?蹂寃?
+            title="Change refrigerator"
           >
             <span className="material-symbols-outlined text-sm">home</span>
             <span>{currentUserName}</span>
@@ -79,7 +79,7 @@ export default function Header() {
               }`}
             >
               <span className="material-symbols-outlined text-base">dashboard</span>
-              <span>??쒕낫??/span>
+              <span>Dashboard</span>
             </button>
 
             <button
@@ -91,7 +91,7 @@ export default function Header() {
               }`}
             >
               <span className="material-symbols-outlined text-base">add_circle</span>
-              <span>?앹옱猷??깅줉</span>
+              <span>Add Ingredient</span>
             </button>
 
             <button
@@ -103,7 +103,7 @@ export default function Header() {
               }`}
             >
               <span className="material-symbols-outlined text-base">photo_camera</span>
-              <span>AI ?ъ쭊 遺꾩꽍</span>
+              <span>AI Scan</span>
             </button>
 
             <button
@@ -115,7 +115,7 @@ export default function Header() {
               }`}
             >
               <span className="material-symbols-outlined text-base">auto_awesome</span>
-              <span>AI ?덉떆??/span>
+              <span>AI Recipes</span>
             </button>
           </nav>
         </div>
@@ -150,7 +150,7 @@ export default function Header() {
             title="Gemini API Key ?ㅼ젙"
           >
             <span className="material-symbols-outlined text-base text-light-primary">key</span>
-            <span className="hidden lg:inline">{apiKey ? 'API ???깅줉?? : 'API ??}</span>
+            <span className="hidden lg:inline">{apiKey ? 'API Connected' : 'API Settings'}</span>
           </button>
 
           {/* Quick Add Button */}
@@ -166,7 +166,7 @@ export default function Header() {
           <button
             onClick={() => setShowUserModal(true)}
             className="sm:hidden p-1.5 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 cursor-pointer"
-            title="?됱옣怨?蹂寃?
+            title="Change refrigerator"
           >
             <span className="material-symbols-outlined text-base">kitchen</span>
           </button>

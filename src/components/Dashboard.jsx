@@ -1,4 +1,4 @@
-﻿import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { getExpiryStatus, formatDate } from '../utils/dateUtils';
 import { CATEGORIES } from '../data/constants';
@@ -19,7 +19,7 @@ export default function Dashboard() {
   const [sortBy, setSortBy] = useState('expiry'); // 'expiry' | 'name' | 'latest'
   const [filterMode, setFilterMode] = useState('all'); // 'all' | 'warning' | 'expired' | storage
 
-  const currentUserName = users.find(u => u.id === currentUser)?.name || '?됱옣怨?;
+  const currentUserName = users.find(u => u.id === currentUser)?.name || 'User';
 
   // 1. ?꾨컯 ?앹옱猷?(?뚮퉬湲고븳 3???대궡)
   const expiringItems = useMemo(() => {
@@ -33,7 +33,8 @@ export default function Dashboard() {
     });
   }, [ingredients]);
 
-  // 2. ?뚮퉬湲고븳 珥덇낵 ?앹옱猷?  const expiredItems = useMemo(() => {
+  // 2. Expired ingredients
+  const expiredItems = useMemo(() => {
     return ingredients.filter(item => {
       const { status } = getExpiryStatus(item.expiryDate);
       return status === 'expired';
@@ -63,7 +64,7 @@ export default function Dashboard() {
         const { status } = getExpiryStatus(item.expiryDate);
         return status === 'expired';
       }
-      if (['?됱옣??, '?됰룞??, '?좎꽑??, '?ㅼ삩蹂닿?'].includes(filterMode)) {
+    if (['Refrigerator', 'Freezer', 'Pantry', 'Room Temperature'].includes(filterMode)) {
         return item.storage === filterMode;
       }
 
@@ -137,19 +138,19 @@ export default function Dashboard() {
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">?꾩껜 ?앹옱猷?/span>
+            <span className="text-xs font-medium text-slate-500">All Ingredients</span>
             <span className="w-2 h-2 rounded-full bg-emerald-500 hidden sm:block"></span>
           </div>
           <div className="mt-1.5 flex items-baseline gap-1">
             <span className="text-2xl sm:text-3xl font-extrabold text-slate-800 tabular-nums">{stats.total}</span>
-            <span className="text-xs text-slate-400">媛?/span>
+            <span className="text-xs text-slate-400">items</span>
           </div>
           <span className="text-[10px] sm:text-xs text-slate-400 mt-0.5 block truncate">
-            ?됱옣 {stats.storageCounts['?됱옣??]} 쨌 ?됰룞 {stats.storageCounts['?됰룞??]}
+            Refrigerator {stats.storageCounts["Refrigerator"] || 0} · Freezer {stats.storageCounts["Freezer"] || 0}
           </span>
         </div>
 
-        {/* ?좏넻湲고븳 ?꾨컯 (3???대궡) */}
+        {/* Expiring soon ingredients */}
         <div
           onClick={() => setFilterMode(filterMode === 'warning' ? 'all' : 'warning')}
           className={`p-3.5 sm:p-4 rounded-xl bg-white border cursor-pointer transition-all ${
@@ -157,19 +158,19 @@ export default function Dashboard() {
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-amber-700">?꾨컯 (3????</span>
+            <span className="text-xs font-bold text-amber-700">Expiring Soon (within 3 days)</span>
             <span className="w-2 h-2 rounded-full bg-warning animate-ping hidden sm:block"></span>
           </div>
           <div className="mt-1.5 flex items-baseline gap-1">
             <span className="text-2xl sm:text-3xl font-extrabold text-warning tabular-nums">{stats.warning}</span>
-            <span className="text-xs text-amber-600 font-semibold">媛?/span>
+            <span className="text-xs text-amber-600 font-semibold">items</span>
           </div>
           <span className="text-[10px] sm:text-xs text-amber-600/80 mt-0.5 block truncate">
-            ?곗꽑 ?뚮퉬 ?꾩슂
+            Prioritize these ingredients
           </span>
         </div>
 
-        {/* ?뚮퉬湲고븳 吏???앹옱猷?*/}
+        {/* Expired ingredients */}
         <div
           onClick={() => setFilterMode(filterMode === 'expired' ? 'all' : 'expired')}
           className={`p-3.5 sm:p-4 rounded-xl bg-white border cursor-pointer transition-all ${
@@ -177,27 +178,27 @@ export default function Dashboard() {
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-rose-600">?뚮퉬湲고븳 珥덇낵</span>
+            <span className="text-xs font-bold text-rose-600">Expired</span>
             <span className="w-2 h-2 rounded-full bg-error hidden sm:block"></span>
           </div>
           <div className="mt-1.5 flex items-baseline gap-1">
             <span className="text-2xl sm:text-3xl font-extrabold text-error tabular-nums">{stats.expired}</span>
-            <span className="text-xs text-rose-500 font-semibold">媛?/span>
+            <span className="text-xs text-rose-500 font-semibold">items</span>
           </div>
           <span className="text-[10px] sm:text-xs text-rose-500/80 mt-0.5 block truncate">
-            ?곹깭 ?뺤씤 諛??먭린
+            Check status and remove
           </span>
         </div>
       </section>
 
-      {/* 3. ?좏넻湲고븳 ?꾨컯 ?앹옱猷?諛곕꼫 & 蹂꾨룄 紐⑸줉 ?뱀뀡 */}
+      {/* Expiring ingredients banner and separate list */}
       {expiringItems.length > 0 && (
         <section className="bg-amber-50/80 border border-amber-200 rounded-xl p-4 sm:p-5 space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="material-symbols-outlined text-warning text-xl">notifications_active</span>
               <h2 className="text-sm sm:text-base font-bold text-amber-900">
-                ?뚮퉬湲고븳 3???대궡 ?꾨컯 ?앹옱猷?({expiringItems.length}媛?
+                Expiring within 3 days ({expiringItems.length} items)
               </h2>
             </div>
             <button
@@ -205,15 +206,15 @@ export default function Dashboard() {
               className="text-xs font-bold text-amber-800 bg-white border border-amber-300 px-2.5 py-1 rounded-lg hover:bg-amber-100 flex items-center gap-1 cursor-pointer"
             >
               <span className="material-symbols-outlined text-sm">auto_awesome</span>
-              <span>?꾨컯?щ즺 ?덉떆??/span>
+              <span>AI Recipes</span>
             </button>
           </div>
 
           <p className="text-xs text-amber-800">
-            ?뚮퉬湲고븳???쇰쭏 ?⑥? ?딆븯?듬땲?? ?곗꽑 ??랬?섍굅??議곕━?섏뿬 ?뚯떇臾???퉬瑜?以꾩씠?몄슂.
+            Prioritize these ingredients to reduce food waste.
           </p>
 
-          {/* 媛濡??ㅽ겕濡?媛?ν븳 ?꾨컯 ?щ즺 誘몃땲 移대뱶 紐⑸줉 */}
+          {/* Horizontal list of expiring ingredients */}
           <div className="flex items-center gap-2.5 overflow-x-auto pb-1 pt-1">
             {expiringItems.map(item => {
               const { label, badgeClass } = getExpiryStatus(item.expiryDate);
@@ -240,7 +241,7 @@ export default function Dashboard() {
                       {label}
                     </span>
                     <h4 className="font-bold text-slate-800 text-xs truncate">{item.name}</h4>
-                    <span className="text-[10px] text-slate-400">{item.quantity}{item.unit} ?⑥쓬</span>
+                    <span className="text-[10px] text-slate-400">{item.quantity}{item.unit} left</span>
                   </div>
                 </div>
               );
@@ -249,16 +250,16 @@ export default function Dashboard() {
         </section>
       )}
 
-      {/* 4. ?꾩껜 ?앹옱猷?紐⑸줉 諛??꾪꽣/寃??(媛꾩냼?붾릺怨?吏곴??곸씤 UI) */}
+      {/* 4. All stored ingredients and filters */}
       <section className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
         {/* Search & Sort Bar */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <h3 className="font-bold text-slate-800 text-base">蹂닿? ?앹옱猷?紐⑸줉</h3>
+            <h3 className="font-bold text-slate-800 text-base">Stored Ingredients</h3>
             <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
-              {filteredIngredients.length}媛?            </span>
+              {filteredIngredients.length} items
+            </span>
           </div>
-
           <div className="flex items-center gap-2">
             {/* Search Input */}
             <div className="relative flex-1 sm:w-56">
@@ -267,7 +268,7 @@ export default function Dashboard() {
               </span>
               <input
                 type="text"
-                placeholder="?앹옱猷?寃??.."
+                placeholder="Search ingredients..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs sm:text-sm focus:bg-white focus:outline-none focus:border-light-primary transition-all"
@@ -280,9 +281,9 @@ export default function Dashboard() {
               onChange={(e) => setSortBy(e.target.value)}
               className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs sm:text-sm text-slate-700 font-medium focus:outline-none focus:border-light-primary"
             >
-              <option value="expiry">?뚮퉬湲고븳??/option>
-              <option value="latest">理쒖떊?깅줉??/option>
-              <option value="name">媛?섎떎??/option>
+              <option value="expiry">Expiration Date</option>
+              <option value="latest">Recently Added</option>
+              <option value="name">Name</option>
             </select>
           </div>
         </div>
@@ -292,14 +293,14 @@ export default function Dashboard() {
           <button
             onClick={() => setFilterMode('all')}
             className={`px-2.5 py-1 rounded-md font-semibold shrink-0 cursor-pointer ${
-              filterMode === 'all' && selectedCategory === '?꾩껜'
+              filterMode === 'all' && selectedCategory === 'All'
                 ? 'bg-light-primary text-white'
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
-            ?꾩껜 ({ingredients.length})
+            All ({ingredients.length})
           </button>
-          {['?됱옣??, '?됰룞??, '?좎꽑??, '?ㅼ삩蹂닿?'].map(place => (
+          {['Refrigerator', 'Freezer', 'Pantry', 'Room Temperature'].map(place => (
             <button
               key={place}
               onClick={() => setFilterMode(filterMode === place ? 'all' : place)}
@@ -415,7 +416,7 @@ export default function Dashboard() {
                       </div>
 
                       <p className="text-[11px] text-slate-400 mt-0.5">
-                        {item.category} 쨌 {item.storage || '?됱옣??}
+                          {item.category} · {item.storage || "Refrigerator"}
                       </p>
 
                       <div className="flex items-center justify-between mt-2 pt-1.5 border-t border-slate-100 text-xs">

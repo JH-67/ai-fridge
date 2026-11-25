@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { getExpiryStatus, formatDate } from '../utils/dateUtils';
 import { CATEGORIES, STORAGE_TYPES, UNITS } from '../data/constants';
@@ -21,10 +21,10 @@ export default function IngredientDetail() {
 
   // Edit form state
   const [name, setName] = useState(item?.name || '');
-  const [category, setCategory] = useState(item?.category || '梨꾩냼瑜?);
-  const [storage, setStorage] = useState(item?.storage || '?됱옣??);
+  const [category, setCategory] = useState(item?.category || 'Vegetables');
+  const [storage, setStorage] = useState(item?.storage || 'Refrigerator');
   const [quantity, setQuantity] = useState(item?.quantity || 1);
-  const [unit, setUnit] = useState(item?.unit || '媛?);
+  const [unit, setUnit] = useState(item?.unit || 'pcs');
   const [expiryDate, setExpiryDate] = useState(item?.expiryDate || '');
   const [memo, setMemo] = useState(item?.memo || '');
 
@@ -80,7 +80,7 @@ export default function IngredientDetail() {
           className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 hover:text-light-primary cursor-pointer"
         >
           <span className="material-symbols-outlined text-base">arrow_back</span>
-          <span>紐⑸줉?쇰줈 ?뚯븘媛湲?/span>
+          <span>Back to list</span>
         </button>
 
         <div className="flex items-center gap-2">
@@ -90,7 +90,7 @@ export default function IngredientDetail() {
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-semibold cursor-pointer"
             >
               <span className="material-symbols-outlined text-sm">edit</span>
-              <span>?섏젙</span>
+              <span>Edit</span>
             </button>
           )}
           <button
@@ -98,7 +98,7 @@ export default function IngredientDetail() {
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-semibold cursor-pointer"
           >
             <span className="material-symbols-outlined text-sm">delete</span>
-            <span>??젣</span>
+            <span>Delete</span>
           </button>
         </div>
       </div>
@@ -107,10 +107,10 @@ export default function IngredientDetail() {
       <div className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-5">
         {isEditing ? (
           <form onSubmit={handleSaveEdit} className="space-y-4 text-xs">
-            <h3 className="text-base font-bold text-slate-800 border-b pb-2">?앹옱猷??뺣낫 ?섏젙</h3>
+            <h3 className="text-base font-bold text-slate-800 border-b pb-2">Edit Ingredient Information</h3>
 
             <div>
-              <label className="block text-slate-600 font-bold mb-1">?앹옱猷뚮챸</label>
+              <label className="block text-slate-600 font-bold mb-1">Ingredient Name</label>
               <input
                 type="text"
                 required
@@ -240,7 +240,7 @@ export default function IngredientDetail() {
 
                 <h2 className="text-xl sm:text-2xl font-bold text-slate-800">{item.name}</h2>
                 <p className="text-xs text-slate-500">
-                  蹂닿? ?꾩튂: <strong className="text-slate-700">{item.storage || '?됱옣??}</strong>
+                  Storage Location: <strong className="text-slate-700">{item.storage || "Refrigerator"}</strong>
                 </p>
               </div>
             </div>
@@ -248,23 +248,23 @@ export default function IngredientDetail() {
             {/* Info Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
               <div>
-                <span className="text-slate-400 block mb-0.5">?⑥? ?섎웾</span>
+                <span className="text-slate-400 block mb-0.5">Quantity</span>
                 <span className="text-base font-bold text-slate-800">
                   {item.quantity} <span className="text-xs font-normal text-slate-500">{item.unit}</span>
                 </span>
               </div>
 
               <div>
-                <span className="text-slate-400 block mb-0.5">?뚮퉬湲고븳</span>
+                <span className="text-slate-400 block mb-0.5">Expiration Date</span>
                 <span className="text-sm font-bold text-slate-800">
                   {formatDate(item.expiryDate)}
                 </span>
               </div>
 
               <div className="col-span-2 sm:col-span-1">
-                <span className="text-slate-400 block mb-0.5">?깅줉??/span>
+                <span className="text-slate-400 block mb-0.5">Date Added</span>
                 <span className="text-xs text-slate-600">
-                  {formatDate(item.createdAt?.split('T')[0]) || '理쒓렐'}
+                  {formatDate(item.createdAt?.split("T")[0]) || "Recently"}
                 </span>
               </div>
             </div>
@@ -273,7 +273,7 @@ export default function IngredientDetail() {
               <div className="p-3 rounded-lg bg-emerald-50/50 border border-emerald-200/60 text-xs text-emerald-900 flex items-start gap-1.5">
                 <span className="material-symbols-outlined text-base text-light-primary">notes</span>
                 <div>
-                  <span className="font-bold block mb-0.5">?앹옱猷?硫붾え:</span>
+                  <span className="font-bold block mb-0.5">Ingredient Memo:</span>
                   <span>{item.memo}</span>
                 </div>
               </div>
@@ -284,10 +284,10 @@ export default function IngredientDetail() {
               <div>
                 <h4 className="font-bold text-slate-800 text-xs sm:text-sm flex items-center gap-1">
                   <span className="material-symbols-outlined text-light-primary text-base">soup_kitchen</span>
-                  ?앹옱猷??ъ슜 諛??섎웾 ?먮룞 李④컧
+                  Ingredient Usage and Quantity Adjustment
                 </h4>
                 <p className="text-[11px] text-slate-400">
-                  ?붾━???ъ슜??留뚰겮 李④컧?⑸땲?? (?섎웾??0???섎㈃ ?됱옣怨좎뿉???먮룞 ?뚯쭊 泥섎━)
+                  The quantity decreases by the amount used. When it reaches zero, the ingredient is automatically removed.
                 </p>
               </div>
 
@@ -320,7 +320,7 @@ export default function IngredientDetail() {
                   className="px-4 py-2 bg-light-primary text-white rounded-lg text-xs font-bold hover:opacity-95 shadow-xs cursor-pointer flex items-center gap-1"
                 >
                   <span className="material-symbols-outlined text-sm">check</span>
-                  <span>{useAmount}{item.unit} ?ъ슜?섍린</span>
+                  <span>{useAmount}{item.unit} Use</span>
                 </button>
               </div>
             </div>

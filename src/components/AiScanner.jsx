@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { analyzeIngredientImage } from '../services/geminiService';
 import { CATEGORIES, STORAGE_TYPES, UNITS } from '../data/constants';
@@ -84,14 +84,14 @@ export default function AiScanner() {
         }
 
         return {
-          name: item.name || '?앹옱猷?,
-          category: CATEGORIES.includes(item.category) ? item.category : '梨꾩냼瑜?,
-          storage: STORAGE_TYPES.includes(item.storage) ? item.storage : '?됱옣??,
+          name: item.name || 'Ingredient',
+          category: CATEGORIES.includes(item.category) ? item.category : 'Vegetables',
+          storage: STORAGE_TYPES.includes(item.storage) ? item.storage : 'Refrigerator',
           quantity: item.quantity || 1,
-          unit: UNITS.includes(item.unit) ? item.unit : '媛?,
+          unit: UNITS.includes(item.unit) ? item.unit : 'pcs',
           expiryDate: validDate,
           confidence: item.confidence || 90,
-          memo: item.memo || 'Gemini AI ?먮룞?몄떇 ?앹옱猷?,
+          memo: item.memo || 'Detected by Gemini AI',
           imageUrl: imagePreview,
           selected: true
         };
@@ -102,7 +102,7 @@ export default function AiScanner() {
     } catch (err) {
       console.error(err);
       setErrorMessage(
-        err.message || '?ъ쭊 遺꾩꽍 以??ㅻ쪟媛 諛쒖깮?덉뒿?덈떎. Gemini API ?ㅼ? ?ㅽ듃?뚰겕瑜??뺤씤??二쇱꽭??'
+        err.message || 'Image analysis failed. Please check your Gemini API and network settings.'
       );
     } finally {
       setIsLoading(false);
@@ -165,7 +165,7 @@ export default function AiScanner() {
         <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3 flex flex-col justify-between">
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-700">?앹옱猷??ъ쭊 ?щ━湲?/span>
+              <span className="text-xs font-bold text-slate-700">Ingredient Photo</span>
               {imagePreview && (
                 <button
                   onClick={() => {
@@ -185,16 +185,16 @@ export default function AiScanner() {
               {imagePreview ? (
                 <img
                   src={imagePreview}
-                  alt="?낅줈???앹옱猷?
+                  alt="Uploaded ingredient photo"
                   className="w-full h-full object-contain"
                 />
               ) : (
                 <div className="text-center p-4 space-y-2">
                   <span className="material-symbols-outlined text-4xl text-slate-300">add_a_photo</span>
-                  <p className="text-xs font-semibold text-slate-600">?ъ쭊 ?뚯씪???좏깮?섍굅??珥ъ쁺?섏꽭??/p>
+                  <p className="text-xs font-semibold text-slate-600">Select or take a photo</p>
                   <label className="inline-flex items-center gap-1 px-3 py-1.5 bg-light-primary text-white text-xs font-bold rounded-lg hover:opacity-90 cursor-pointer shadow-xs">
                     <span className="material-symbols-outlined text-sm">cloud_upload</span>
-                    <span>?ъ쭊 ?뚯씪 ?좏깮</span>
+                    <span>Select Photo</span>
                     <input type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
                   </label>
                 </div>
@@ -203,12 +203,12 @@ export default function AiScanner() {
 
             {/* Quick Sample Selector */}
             <div>
-              <span className="text-[11px] font-semibold text-slate-400 block mb-1.5">鍮좊Ⅸ ?뚯뒪???섑뵆:</span>
+              <span className="text-[11px] font-semibold text-slate-400 block mb-1.5">Quick Sample Images:</span>
               <div className="grid grid-cols-3 gap-1.5 text-xs">
                 {[
-                  { name: "?좊쭏??, url: "https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=400&auto=format&fit=crop&q=80" },
-                  { name: "?곗쑀", url: "https://images.unsplash.com/photo-1550583724-b2692b85b150?w=400&auto=format&fit=crop&q=80" },
-                  { name: "?앹뿰??, url: "https://images.unsplash.com/photo-1467003909585-2f8a72700288?w=400&auto=format&fit=crop&q=80" }
+                  { name: "Tomato", url: "https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=400&auto=format&fit=crop&q=80" },
+                  { name: "Milk", url: "https://images.unsplash.com/photo-1550583724-b2692b85b150?w=400&auto=format&fit=crop&q=80" },
+                  { name: "Salmon", url: "https://images.unsplash.com/photo-1467003909585-2f8a72700288?w=400&auto=format&fit=crop&q=80" }
                 ].map((sample, idx) => (
                   <button
                     key={idx}

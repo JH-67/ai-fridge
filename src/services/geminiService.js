@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Gemini API Client for FridgeOn
  * Security & Flexibility Strategy:
  * 1. Primary: Netlify Functions serverless endpoint (/.netlify/functions/gemini)
@@ -127,28 +127,31 @@ async function callGeminiBackend(action, payload, userApiKey = "", onRetryStatus
   } else if (action === 'recommend_recipe') {
     const { ingredients } = payload || {};
     const ingredientListStr = (ingredients || [])
-      .map(item => `- ${item.name} (${item.quantity}${item.unit}, 蹂닿?: ${item.storage || '?됱옣'}, 湲고븳: ${item.expiryDate || '誘명몴湲?})`)
-      .join('\n');
+      .map(item => `- ${item.name} (${item.quantity}${item.unit}, Storage: ${item.storage || "Refrigerator"}, Expiry: ${item.expiryDate || "Unknown"})`)
+      .join("\n");
 
     const prompt = `
-?뱀떊? ?ㅼ슜?곸씠怨?李쎌쓽?곸씤 ?붾━ ?꾨Ц媛?낅땲??
-?ъ슜?먭? ?꾩옱 ?됱옣怨좎뿉 蹂댁쑀?섍퀬 ?덈뒗 ?ㅼ젣 ?앹옱猷?紐⑸줉??諛뷀깢?쇰줈, ?뱁엳 ?뚮퉬湲고븳???꾨컯???щ즺瑜??곗꽑 ?쒖슜?섎뒗 ?덉떆??3媛吏瑜?異붿쿇??二쇱꽭??
+You are a practical and creative cooking expert.
+Recommend exactly 3 recipes based on the ingredients currently available in the user's refrigerator.
+Prioritize ingredients that are close to their expiration date.
 
-?꾩옱 蹂댁쑀 ?앹옱猷?紐⑸줉:
+Available ingredients:
 ${ingredientListStr}
 
-?붽뎄?ы빆:
-1. 諛섎뱶???ㅼ젣濡?蹂댁쑀???앹옱猷뚮? 二쇱옱猷뚮줈 ?쒖슜?섏꽭??
-2. 媛??덉떆???뺤떇:
-   - title: ?붾━ ?대쫫
-   - description: ??以??뚭컻 諛??뱀쭠
-   - time: ?뚯슂 ?쒓컙 (?? "15遺?)
-   - difficulty: "?ъ?" | "蹂댄넻" | "?대젮?"
-   - category: "?쒖떇" | "?묒떇" | "?쇱떇" | "以묒떇" | "媛꾪렪??
-   - usedIngredients: ?됱옣怨?蹂댁쑀 ?щ즺 以??ъ슜?섎뒗 ?щ즺 ?대쫫 諛곗뿴
-   - missingIngredients: ?됱옣怨좎뿉 ?놁뼱??異붽?濡??꾩슂??議곕?猷?遺?щ즺 諛곗뿴
-   - steps: ?곸꽭 議곕━ ?쒖꽌 3~5?④퀎 諛곗뿴
-   - tip: ?ㅽ뙣 ?녿뒗 ?붾━ 轅??3. 諛섎뱶???ㅼ쭅 ?쒖닔 JSON 諛곗뿴留?異쒕젰?섏꽭?? 留덊겕?ㅼ슫(\`\`\`json) ?놁씠 JSON留?諛섑솚?섏꽭??
+Requirements:
+1. Use the available ingredients as the main ingredients whenever possible.
+2. Return exactly 3 recipe objects.
+3. Each recipe must contain these fields:
+   - title: recipe name in Korean
+   - description: short introduction in Korean
+   - time: estimated cooking time, such as 15 minutes
+   - difficulty: "쉬움", "보통", or "어려움"
+   - category: meal category in Korean
+   - usedIngredients: array of available ingredient names used
+   - missingIngredients: array of additional ingredients needed
+   - steps: array of 3 to 5 detailed cooking steps in Korean
+   - tip: a useful cooking tip in Korean
+4. Return only a valid JSON array. Do not include Markdown or code fences.
 `;
 
     requestBody = {
@@ -245,7 +248,7 @@ ${ingredientListStr}
 
         break;
       } catch (err) {
-        if (err.message && (err.message.includes('API ??) || err.message.includes('400') || err.message.includes('401') || err.message.includes('403'))) {
+        if (err.message && (err.message.includes('API') || err.message.includes('400') || err.message.includes('401') || err.message.includes('403'))) {
           throw err;
         }
         console.error(`[Direct Gemini Call] Error calling ${currentModel}:`, err);

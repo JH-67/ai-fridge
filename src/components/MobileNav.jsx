@@ -1,14 +1,14 @@
-﻿import React from 'react';
+import React from 'react';
 import { useApp } from '../context/AppContext';
 
 export default function MobileNav() {
   const { currentTab, setCurrentTab } = useApp();
 
   const navItems = [
-    { id: 'dashboard', label: '??, icon: 'dashboard' },
-    { id: 'register', label: '?앹옱猷??깅줉', icon: 'add_circle' },
-    { id: 'scanner', label: 'AI ?ㅼ틪', icon: 'photo_camera' },
-    { id: 'recipes', label: 'AI ?덉떆??, icon: 'auto_awesome' },
+    { id: 'dashboard', label: 'Home', icon: 'dashboard' },
+    { id: 'register', label: 'Add', icon: 'add_circle' },
+    { id: 'scanner', label: 'AI Scan', icon: 'photo_camera' },
+    { id: 'recipes', label: 'AI Recipes', icon: 'auto_awesome' },
   ];
 
   return (

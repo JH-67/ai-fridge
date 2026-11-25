@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { generateRecipesWithAI } from '../services/geminiService';
 import { getExpiryStatus } from '../utils/dateUtils';
@@ -8,22 +8,22 @@ export default function RecipeRecommendations() {
 
   const [recipes, setRecipes] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [loadingMessage, setLoadingMessage] = useState('Gemini AI媛 ?앸떒 ?앹꽦 以?..');
+  const [loadingMessage, setLoadingMessage] = useState('Generating recipes...');
   const [errorMessage, setErrorMessage] = useState('');
 
-  // ?뚮퉬湲고븳 ?꾨컯 ?앹옱猷?  const expiringItems = ingredients.filter(i => {
-    const { status, days } = getExpiryStatus(i.expiryDate);
+  // Find ingredients that are close to expiration
+  const expiringItems = ingredients.filter(i => {
     return status === 'warning' || (days >= 0 && days <= 3);
   });
 
-  // Gemini AI ?덉떆???앹꽦 ?몃━嫄?  const handleGenerateRecipes = async () => {
+  // Generate AI recipe recommendations
+  const handleGenerateRecipes = async () => {
     if (ingredients.length === 0) {
-      setErrorMessage('?됱옣怨좎뿉 ?깅줉???앹옱猷뚭? ?놁뒿?덈떎. 癒쇱? ?앹옱猷뚮? ?깅줉??二쇱꽭??');
-      return;
+      setErrorMessage('No ingredients registered. Please add ingredients first.');
     }
 
     setIsLoading(true);
-    setLoadingMessage('Gemini AI媛 ?앸떒 ?앹꽦 以?..');
+    setLoadingMessage('Generating recipes...');
     setErrorMessage('');
 
     try {
@@ -34,7 +34,7 @@ export default function RecipeRecommendations() {
     } catch (err) {
       console.error(err);
       setErrorMessage(
-        err.message || 'AI ?덉떆???앹꽦 以??ㅻ쪟媛 諛쒖깮?덉뒿?덈떎. Gemini API ?ㅼ? ?ㅼ젙???뺤씤??二쇱꽭??'
+        err.message || 'Failed to generate AI recipes. Please check your Gemini API settings.'
       );
     } finally {
       setIsLoading(false);
@@ -105,20 +105,20 @@ export default function RecipeRecommendations() {
       {/* Current Ingredients Bar */}
       <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-1.5 flex-wrap">
-          <span className="font-bold text-slate-700">異붿쿇 ????앹옱猷?({ingredients.length}媛?:</span>
+          <span className="font-bold text-slate-700">Ingredients for recommendations ({ingredients.length}):</span>
           {ingredients.slice(0, 5).map(i => (
             <span key={i.id} className="bg-white px-2 py-0.5 rounded border border-slate-200 text-slate-600">
               {i.name} ({i.quantity}{i.unit})
             </span>
           ))}
           {ingredients.length > 5 && (
-            <span className="text-slate-400 text-[11px]">??{ingredients.length - 5}媛?/span>
+            <span className="text-slate-400 text-[11px]">+{ingredients.length - 5} more</span>
           )}
         </div>
         {expiringItems.length > 0 && (
           <span className="text-amber-700 font-bold flex items-center gap-1 text-[11px]">
             <span className="w-2 h-2 rounded-full bg-warning animate-ping"></span>
-            ?꾨컯 ?щ즺 {expiringItems.length}媛?理쒖슦???쒖슜
+            Expiring soon: {expiringItems.length} ingredients
           </span>
         )}
       </div>
