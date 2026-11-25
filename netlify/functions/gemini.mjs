@@ -1,4 +1,4 @@
-﻿export async function handler(event, context) {
+export async function handler(event, context) {
   // CORS headers
   const headers = {
     'Access-Control-Allow-Origin': '*',
@@ -283,7 +283,7 @@
     else if (action === 'recommend_recipe') {
       const { ingredients } = payload || {};
       const ingredientListStr = (ingredients || [])
-        .map(item => `- ${item.name} (${item.quantity}${item.unit}, 蹂닿?: ${item.storage || '?됱옣'}, 湲고븳: ${item.expiryDate || '誘명몴湲?})`)
+        .map(item => `- ${item.name} (${item.quantity}${item.unit}, Storage: ${item.storage || "Refrigerator"}, Expiry: ${item.expiryDate || "Unknown"})`)
         .join('\n');
 
       const prompt = `
