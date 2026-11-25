@@ -1,0 +1,34 @@
+@import "tailwindcss";
+
+@theme {
+  --color-accent: #16A34A;
+  --color-success: #15803D;
+  --color-warning: #D97706;
+  --color-error: #DC2626;
+  --color-mint-surface: #F0FDF4;
+  --color-sage-tint: #DCFCE7;
+  --color-light-primary: #15803D;
+  --color-light-on-primary: #FFFFFF;
+  --color-light-surface: #FFFFFF;
+  --color-light-on-surface: #0F172A;
+  --color-light-surface-container: #F8FAFC;
+  --color-light-surface-container-low: #F1F5F9;
+  --color-light-outline: #CBD5E1;
+  --radius-DEFAULT: 12px;
+}
+
+body {
+  font-family: 'Noto Sans KR', 'Instrument Sans', sans-serif;
+}
+
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+}

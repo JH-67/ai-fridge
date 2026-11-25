@@ -1,0 +1,48 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#15803D" />
+      <stop offset="100%" stop-color="#16A34A" />
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#052E16" flood-opacity="0.25"/>
+    </filter>
+  </defs>
+
+  <!-- Background Card -->
+  <rect width="512" height="512" rx="112" fill="url(#bgGrad)" />
+
+  <!-- Refrigerator Body -->
+  <g filter="url(#shadow)">
+    <!-- Main Refrigerator Frame -->
+    <rect x="120" y="76" width="272" height="360" rx="36" fill="#FFFFFF" stroke="#DCFCE7" stroke-width="8"/>
+
+    <!-- Top Door Split Line (Freezer / Fridge) -->
+    <line x1="120" y1="216" x2="392" y2="216" stroke="#E2E8F0" stroke-width="6"/>
+
+    <!-- Handles -->
+    <rect x="144" y="140" width="14" height="52" rx="7" fill="#15803D"/>
+    <rect x="144" y="244" width="14" height="76" rx="7" fill="#15803D"/>
+
+    <!-- Sparkle / AI Badge Symbol on Door -->
+    <g transform="translate(272, 120)">
+      <!-- AI Star / Sparkle -->
+      <path d="M28 0 L34 20 L54 26 L34 32 L28 52 L22 32 L2 26 L22 20 Z" fill="#F59E0B"/>
+      <circle cx="28" cy="26" r="4" fill="#FFFFFF"/>
+    </g>
+
+    <!-- Fresh Leaf Emblem on Lower Door -->
+    <g transform="translate(256, 280)">
+      <path d="M0 40 C0 10, 40 0, 40 0 C40 30, 10 40, 0 40 Z" fill="#22C55E"/>
+      <path d="M0 40 Q25 25 40 0" stroke="#FFFFFF" stroke-width="3" fill="none"/>
+    </g>
+  </g>
+
+  <!-- Refrigerator Stand Feet -->
+  <rect x="156" y="436" width="36" height="12" rx="6" fill="#0F172A"/>
+  <rect x="320" y="436" width="36" height="12" rx="6" fill="#0F172A"/>
+
+  <!-- ON Badge -->
+  <rect x="196" y="380" width="120" height="34" rx="17" fill="#0F172A"/>
+  <text x="256" y="403" font-family="'Noto Sans KR', system-ui, sans-serif" font-weight="900" font-size="20" fill="#22C55E" text-anchor="middle">AI ON</text>
+</svg>

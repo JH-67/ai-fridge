@@ -1,0 +1,124 @@
+import React, { useState, useEffect } from 'react';
+import { useApp } from './context/AppContext';
+import Header from './components/Header';
+import MobileNav from './components/MobileNav';
+import Dashboard from './components/Dashboard';
+import RegisterForm from './components/RegisterForm';
+import AiScanner from './components/AiScanner';
+import RecipeRecommendations from './components/RecipeRecommendations';
+import IngredientDetail from './components/IngredientDetail';
+
+export default function App() {
+  const { currentTab, toastMessage } = useApp();
+  const [isOffline, setIsOffline] = useState(!navigator.onLine);
+  const [installPrompt, setInstallPrompt] = useState(null);
+  const [isInstalled, setIsInstalled] = useState(false);
+
+  useEffect(() => {
+    // Online / Offline status listener
+    const handleOnline = () => setIsOffline(false);
+    const handleOffline = () => setIsOffline(true);
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    // Check if running in standalone mode (already installed)
+    if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true) {
+      setIsInstalled(true);
+    }
+
+    // PWA BeforeInstallPrompt listener (Android Chrome / PC Chrome)
+    const handleBeforeInstall = (e) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+    };
+  }, []);
+
+  const handleInstallClick = async () => {
+    if (!installPrompt) {
+      alert("iOS Safari에서는 하단 공유 버튼(네모+화살표)을 누른 후 '홈 화면에 추가'를 선택해 주세요.");
+      return;
+    }
+    installPrompt.prompt();
+    const { outcome } = await installPrompt.userChoice;
+    if (outcome === 'accepted') {
+      setIsInstalled(true);
+    }
+    setInstallPrompt(null);
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-light-surface-container text-light-on-surface antialiased pt-[env(safe-area-inset-top)]">
+      {/* Offline Status Warning Banner */}
+      {isOffline && (
+        <div className="bg-amber-600 text-white text-xs font-semibold py-1.5 px-4 text-center flex items-center justify-center gap-1.5 shadow-sm sticky top-0 z-50">
+          <span className="material-symbols-outlined text-sm">wifi_off</span>
+          <span>오프라인 상태입니다. 저장된 식재료 목록은 정상 확인 가능하며, AI 기능은 연결 복구 시 재개됩니다.</span>
+        </div>
+      )}
+
+      {/* PWA Install Banner (When available and not yet installed in standalone) */}
+      {!isInstalled && installPrompt && (
+        <div className="bg-emerald-900 text-white px-4 py-2.5 flex items-center justify-between gap-3 text-xs shadow-md border-b border-emerald-800">
+          <div className="flex items-center gap-2">
+            <img src="/icon-192.png" alt="AI 냉장고" className="w-6 h-6 rounded-md object-contain" />
+            <span className="font-medium">
+              <strong className="font-bold text-emerald-200">AI 냉장고</strong> 앱을 홈 화면에 추가하고 더 빠르게 사용하세요!
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={handleInstallClick}
+              className="px-2.5 py-1 bg-white text-emerald-900 font-bold rounded-lg hover:bg-emerald-50 active:scale-95 cursor-pointer shadow-xs text-xs"
+            >
+              앱 설치
+            </button>
+            <button
+              onClick={() => setInstallPrompt(null)}
+              className="text-emerald-300 hover:text-white p-0.5 cursor-pointer"
+              title="닫기"
+            >
+              <span className="material-symbols-outlined text-base">close</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 bg-slate-900/90 text-white px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold shadow-lg backdrop-blur-xs flex items-center gap-2 animate-bounce">
+          <span className="material-symbols-outlined text-emerald-400 text-base">notifications_active</span>
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
+      {/* Global Shared Header */}
+      <Header />
+
+      {/* Main Content View Switcher */}
+      <main className="flex-1 max-w-6xl w-full mx-auto p-3 sm:p-5 lg:p-6 pb-24 md:pb-8">
+        {currentTab === 'dashboard' && <Dashboard />}
+        {currentTab === 'register' && <RegisterForm />}
+        {currentTab === 'scanner' && <AiScanner />}
+        {currentTab === 'recipes' && <RecipeRecommendations />}
+        {currentTab === 'detail' && <IngredientDetail />}
+      </main>
+
+      {/* Footer */}
+      <footer className="border-t border-slate-200 bg-white/60 py-4 text-center text-[11px] text-slate-400 mb-16 md:mb-0">
+        <p>© 2026 AI 냉장고 (FridgeON) — 스마트 AI 냉장고 식재료 관리 PWA</p>
+        <p className="mt-0.5">Gemini 3.8 Flash & Netlify Serverless PWA</p>
+      </footer>
+
+      {/* Mobile Sticky Navigation */}
+      <MobileNav />
+    </div>
+  );
+}
