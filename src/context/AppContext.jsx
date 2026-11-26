@@ -1,9 +1,15 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { INITIAL_INGREDIENTS } from '../data/constants';
+import { INITIAL_INGREDIENTS, CATEGORIES } from '../data/constants';
 import { getExpiryStatus } from '../utils/dateUtils';
 import { findPendingNotifications, sendPendingNotifications, todayLocalStr } from '../utils/notificationUtils';
+import { useAccountSync, newFridgeId } from './useAccountSync';
 
 const AppContext = createContext();
+
+const DEFAULT_CATEGORIES = CATEGORIES.filter(c => c !== '전체');
+
+// 한 번도 쓰지 않은 냉장고의 시작 목록: 처음 기본 냉장고(user_demo)만 예시 식재료, 나머지는 빈 목록
+const startingItems = (fridgeId) => (fridgeId === 'user_demo' ? INITIAL_INGREDIENTS : []);
 
 export function AppProvider({ children }) {
   // Current user account (multi-user separation)
@@ -37,8 +43,11 @@ export function AppProvider({ children }) {
         return INITIAL_INGREDIENTS;
       }
     }
-    return INITIAL_INGREDIENTS;
+    return startingItems(currentUser);
   });
+
+  // 지금 ingredients가 어느 냉장고의 목록인지 (냉장고 전환 직후 다른 냉장고에 잘못 저장되지 않도록)
+  const ingredientsFidRef = useRef(currentUser);
 
   // Active navigation tab: 'dashboard' | 'register' | 'scanner' | 'recipes' | 'detail'
   const [currentTab, setCurrentTab] = useState('dashboard');
@@ -61,8 +70,60 @@ export function AppProvider({ children }) {
   // 확인이 연달아 실행돼도 같은 알림이 두 번 가지 않도록 최신 기록을 바로 참조
   const sentNotificationsRef = useRef(sentNotifications);
 
+  // 사용자가 추가한 카테고리 (새 저장 이름: fridgeon_custom_categories)
+  const [customCategories, setCustomCategories] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('fridgeon_custom_categories') || '[]');
+      return Array.isArray(saved) ? saved.filter(c => typeof c === 'string' && c.trim()) : [];
+    } catch (e) {
+      return [];
+    }
+  });
+  useEffect(() => {
+    localStorage.setItem('fridgeon_custom_categories', JSON.stringify(customCategories));
+  }, [customCategories]);
+
   // Toast / in-app notification banner
   const [toastMessage, setToastMessage] = useState(null);
+
+  // 계정 로그인·동기화 (Firebase 설정이 없으면 아무것도 하지 않음)
+  const { account, accountActions, remoteRef, itemsVersion } = useAccountSync({
+    users, setUsers, currentUser, setCurrentUser,
+    ingredients, setIngredients, ingredientsFidRef,
+    customCategories, setCustomCategories, setToastMessage
+  });
+
+  // 냉장고 선택 창 열림 여부 (홈 상단, 헤더, 마이페이지 어디서나 열 수 있도록 공유)
+  const [fridgeModalOpen, setFridgeModalOpen] = useState(false);
+
+  // 등록 대기 목록: 직접 입력·바코드로 담아 두었다가 한 번에 등록 (탭을 바꿔도 유지, 브라우저 탭을 닫으면 비워짐)
+  const [draftItems, setDraftItems] = useState(() => {
+    try {
+      return JSON.parse(sessionStorage.getItem('fridgeon_register_drafts') || '[]');
+    } catch (e) {
+      return [];
+    }
+  });
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('fridgeon_register_drafts', JSON.stringify(draftItems));
+    } catch (e) {
+      // 저장 공간이 부족해도 화면의 목록은 그대로 사용 가능
+    }
+  }, [draftItems]);
+
+  const addDraft = (item) => {
+    const draft = { ...item, draftId: `draft-${Date.now()}-${Math.random().toString(36).slice(2, 6)}` };
+    setDraftItems(prev => [...prev, draft]);
+    return draft;
+  };
+  const updateDraft = (draftId, fields) => {
+    setDraftItems(prev => prev.map(d => (d.draftId === draftId ? { ...d, ...fields } : d)));
+  };
+  const removeDraft = (draftId) => {
+    setDraftItems(prev => prev.filter(d => d.draftId !== draftId));
+  };
+  const clearDrafts = () => setDraftItems([]);
 
   // Sync users to localStorage
   useEffect(() => {
@@ -86,6 +147,7 @@ export function AppProvider({ children }) {
   // When switching user, reload their specific ingredients
   useEffect(() => {
     localStorage.setItem('fridgeon_current_user', currentUser);
+    ingredientsFidRef.current = currentUser;
     const storageKey = `fridgeon_items_${currentUser}`;
     const saved = localStorage.getItem(storageKey);
     if (saved) {
@@ -95,15 +157,15 @@ export function AppProvider({ children }) {
         setIngredients(INITIAL_INGREDIENTS);
       }
     } else {
-      setIngredients(INITIAL_INGREDIENTS);
+      setIngredients(startingItems(currentUser));
     }
   }, [currentUser]);
 
   // Persist current ingredients to localStorage
   useEffect(() => {
-    const storageKey = `fridgeon_items_${currentUser}`;
+    const storageKey = `fridgeon_items_${ingredientsFidRef.current}`;
     localStorage.setItem(storageKey, JSON.stringify(ingredients));
-  }, [ingredients, currentUser]);
+  }, [ingredients]);
 
   // ---------- 소비기한 알림 ----------
   // 알림 클릭 시 해당 식재료 상세 화면으로 이동
@@ -280,6 +342,23 @@ export function AppProvider({ children }) {
     }
   };
 
+  // 여러 식재료 한 번에 삭제
+  const deleteIngredients = (ids) => {
+    const idSet = new Set(ids);
+    setIngredients(prev => prev.filter(item => !idSet.has(item.id)));
+    if (selectedIngredientId && idSet.has(selectedIngredientId)) {
+      setSelectedIngredientId(null);
+      setCurrentTab('dashboard');
+    }
+  };
+
+  // 즐겨찾기 켜기/끄기 (식재료에 favorite 필드만 추가, 기존 데이터는 그대로)
+  const toggleFavorite = (id) => {
+    setIngredients(prev => prev.map(item =>
+      item.id === id ? { ...item, favorite: !item.favorite } : item
+    ));
+  };
+
   // Consume / Deduct quantity
   const consumeIngredient = (id, amount = 1) => {
     setIngredients(prev => {
@@ -300,10 +379,152 @@ export function AppProvider({ children }) {
   };
 
   const addNewUser = (userName) => {
-    const newId = `user_${Date.now()}`;
+    const newId = newFridgeId();
     const newUser = { id: newId, name: userName };
+    remoteRef.current?.createFridge(newUser);
+    // 새 냉장고는 빈 목록으로 시작 (예전에는 예시 식재료가 채워져 있었음)
+    localStorage.setItem(`fridgeon_items_${newId}`, '[]');
     setUsers(prev => [...prev, newUser]);
     setCurrentUser(newId);
+  };
+
+  // ---------- 카테고리 관리 ----------
+  // 기본 카테고리 + 사용자가 추가한 카테고리 (모든 냉장고에서 함께 사용)
+  const categories = useMemo(() => [...DEFAULT_CATEGORIES, ...customCategories], [customCategories]);
+
+  // 현재 냉장고의 카테고리별 식재료 개수
+  const categoryCounts = useMemo(() => {
+    const counts = {};
+    ingredients.forEach(i => {
+      const c = i.category || '기타';
+      counts[c] = (counts[c] || 0) + 1;
+    });
+    return counts;
+  }, [ingredients]);
+
+  /** 모든 냉장고(+등록 대기 목록)의 식재료 카테고리를 한꺼번에 바꿉니다. 데이터는 지우지 않습니다. */
+  const reassignCategory = (from, to) => {
+    const fix = (item) => (item.category === from ? { ...item, category: to } : item);
+    remoteRef.current?.reassignCategory(users.filter(u => u.id !== currentUser).map(u => u.id), from, to);
+    setIngredients(prev => prev.map(fix));
+    setDraftItems(prev => prev.map(fix));
+    users.forEach(u => {
+      if (u.id === currentUser) return;
+      const key = `fridgeon_items_${u.id}`;
+      try {
+        const list = JSON.parse(localStorage.getItem(key) || 'null');
+        if (Array.isArray(list) && list.some(i => i.category === from)) {
+          localStorage.setItem(key, JSON.stringify(list.map(fix)));
+        }
+      } catch (e) {
+        // 읽을 수 없는 목록은 건드리지 않음
+      }
+    });
+  };
+
+  // 다른 냉장고까지 포함해 이 카테고리를 쓰는 식재료 개수 (삭제 안내용)
+  const countCategoryEverywhere = (name) => {
+    let total = 0;
+    users.forEach(u => {
+      if (u.id === currentUser) {
+        total += ingredients.filter(i => i.category === name).length;
+        return;
+      }
+      try {
+        const list = JSON.parse(localStorage.getItem(`fridgeon_items_${u.id}`) || '[]');
+        total += list.filter(i => i.category === name).length;
+      } catch (e) {
+        // 무시
+      }
+    });
+    return total;
+  };
+
+  const validateCategoryName = (name, except = null) => {
+    const n = String(name || '').trim();
+    if (!n) return '카테고리 이름을 입력해 주세요.';
+    if (n.length > 12) return '카테고리 이름은 12자까지 쓸 수 있어요.';
+    if (n === '전체' || (n !== except && categories.includes(n))) return '이미 있는 카테고리 이름이에요.';
+    return '';
+  };
+
+  const addCategory = (name) => {
+    const error = validateCategoryName(name);
+    if (error) return error;
+    setCustomCategories(prev => [...prev, name.trim()]);
+    return '';
+  };
+
+  const renameCategory = (oldName, newName) => {
+    if (!customCategories.includes(oldName)) return '기본 카테고리는 이름을 바꿀 수 없어요.';
+    const error = validateCategoryName(newName, oldName);
+    if (error) return error;
+    const n = newName.trim();
+    if (n === oldName) return '';
+    setCustomCategories(prev => prev.map(c => (c === oldName ? n : c)));
+    reassignCategory(oldName, n);
+    return '';
+  };
+
+  // 삭제해도 식재료는 지우지 않고 '기타'로 옮깁니다.
+  const deleteCategory = (name) => {
+    if (!customCategories.includes(name)) return false;
+    setCustomCategories(prev => prev.filter(c => c !== name));
+    reassignCategory(name, '기타');
+    return true;
+  };
+
+  // ---------- 냉장고 관리 (users 목록 = 냉장고 목록) ----------
+  // 기본 냉장고: isDefault 표시가 있는 냉장고, 없으면 목록의 첫 번째
+  const defaultFridgeId = (users.find(u => u.isDefault) || users[0])?.id;
+
+  // 냉장고별 식재료 개수 (현재 냉장고는 화면의 최신 상태 사용)
+  const fridgeItemCounts = useMemo(() => {
+    const counts = {};
+    users.forEach(u => {
+      if (u.id === currentUser) {
+        counts[u.id] = ingredients.length;
+        return;
+      }
+      try {
+        counts[u.id] = JSON.parse(localStorage.getItem(`fridgeon_items_${u.id}`) || 'null')?.length ?? 0;
+      } catch (e) {
+        counts[u.id] = 0;
+      }
+    });
+    return counts;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [users, currentUser, ingredients, itemsVersion]);
+
+  const renameFridge = (id, name) => {
+    const trimmed = String(name || '').trim();
+    if (!trimmed) return false;
+    setUsers(prev => prev.map(u => (u.id === id ? { ...u, name: trimmed } : u)));
+    remoteRef.current?.renameFridge(id, trimmed);
+    return true;
+  };
+
+  const setDefaultFridge = (id) => {
+    setUsers(prev => prev.map(u => ({ ...u, isDefault: u.id === id })));
+    remoteRef.current?.setDefaultFridge(id);
+  };
+
+  /**
+   * 냉장고 삭제: 그 냉장고의 식재료·레시피 기록도 함께 지웁니다.
+   * 기본 냉장고는 지울 수 없고(먼저 다른 냉장고를 기본으로 지정), 마지막 남은 냉장고도 지울 수 없습니다.
+   */
+  const deleteFridge = (id) => {
+    if (users.length <= 1 || id === defaultFridgeId) return false;
+    if (id === currentUser) {
+      setCurrentUser(defaultFridgeId);
+      setSelectedIngredientId(null);
+    }
+    setUsers(prev => prev.filter(u => u.id !== id));
+    localStorage.removeItem(`fridgeon_items_${id}`);
+    localStorage.removeItem(`fridgeon_recipes_${id}`);
+    // 로그인 중: 내가 만든 냉장고면 서버에서도 삭제, 공유받은 냉장고면 나만 빠지기
+    remoteRef.current?.removeFridge(id);
+    return true;
   };
 
   // Stats calculation
@@ -338,6 +559,21 @@ export function AppProvider({ children }) {
     users,
     switchUser,
     addNewUser,
+    account,
+    accountActions,
+    categories,
+    customCategories,
+    defaultCategories: DEFAULT_CATEGORIES,
+    categoryCounts,
+    countCategoryEverywhere,
+    addCategory,
+    renameCategory,
+    deleteCategory,
+    defaultFridgeId,
+    fridgeItemCounts,
+    renameFridge,
+    setDefaultFridge,
+    deleteFridge,
     apiKey,
     setApiKey,
     ingredients,
@@ -345,7 +581,16 @@ export function AppProvider({ children }) {
     addMultipleIngredients,
     updateIngredient,
     deleteIngredient,
+    deleteIngredients,
+    toggleFavorite,
     consumeIngredient,
+    fridgeModalOpen,
+    setFridgeModalOpen,
+    draftItems,
+    addDraft,
+    updateDraft,
+    removeDraft,
+    clearDrafts,
     stats,
     currentTab,
     setCurrentTab,

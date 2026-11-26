@@ -7,9 +7,45 @@ import RegisterForm from './components/RegisterForm';
 import AiScanner from './components/AiScanner';
 import RecipeRecommendations from './components/RecipeRecommendations';
 import IngredientDetail from './components/IngredientDetail';
+import MyPage from './components/MyPage';
+import FridgeSwitcher from './components/FridgeSwitcher';
+import RegisterDraftList from './components/RegisterDraftList';
+import BarcodeScanner from './components/BarcodeScanner';
+
+// '상품 등록' 메뉴 안의 등록 방법 선택 (사진 AI 인식 / 바코드 / 직접 입력)
+const REGISTER_MODES = [
+  { id: 'scanner', label: '사진(AI)', icon: 'photo_camera' },
+  { id: 'barcode', label: '바코드', icon: 'barcode_scanner' },
+  { id: 'register', label: '직접 입력', icon: 'edit_note' }
+];
+const REGISTER_TABS = REGISTER_MODES.map(m => m.id);
+
+function RegisterModeTabs({ currentTab, setCurrentTab }) {
+  return (
+    <div className="max-w-4xl mx-auto mb-3 grid grid-cols-3 gap-1 p-1 bg-slate-200/70 rounded-xl" role="tablist">
+      {REGISTER_MODES.map(mode => {
+        const active = currentTab === mode.id;
+        return (
+          <button
+            key={mode.id}
+            role="tab"
+            aria-selected={active}
+            onClick={() => setCurrentTab(mode.id)}
+            className={`py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1 transition-all cursor-pointer whitespace-nowrap ${
+              active ? 'bg-white text-light-primary shadow-xs' : 'text-slate-600 hover:text-slate-800'
+            }`}
+          >
+            <span className="material-symbols-outlined text-base">{mode.icon}</span>
+            {mode.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 export default function App() {
-  const { currentTab, toastMessage } = useApp();
+  const { currentTab, setCurrentTab, toastMessage } = useApp();
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
   const [installPrompt, setInstallPrompt] = useState(null);
   const [isInstalled, setIsInstalled] = useState(false);
@@ -104,17 +140,26 @@ export default function App() {
 
       {/* Main Content View Switcher */}
       <main className="flex-1 max-w-6xl w-full mx-auto p-3 sm:p-5 lg:p-6 pb-24 md:pb-8">
+        {REGISTER_TABS.includes(currentTab) && (
+          <RegisterModeTabs currentTab={currentTab} setCurrentTab={setCurrentTab} />
+        )}
         {currentTab === 'dashboard' && <Dashboard />}
         {currentTab === 'register' && <RegisterForm />}
         {currentTab === 'scanner' && <AiScanner />}
+        {currentTab === 'barcode' && <BarcodeScanner />}
         {currentTab === 'recipes' && <RecipeRecommendations />}
         {currentTab === 'detail' && <IngredientDetail />}
+        {currentTab === 'mypage' && <MyPage />}
+        {REGISTER_TABS.includes(currentTab) && <RegisterDraftList />}
       </main>
+
+      {/* 냉장고 선택 창 (어느 화면에서든 열림) */}
+      <FridgeSwitcher />
 
       {/* Footer */}
       <footer className="border-t border-slate-200 bg-white/60 py-4 text-center text-[11px] text-slate-400 mb-16 md:mb-0">
         <p>© 2026 AI 냉장고 (FridgeON) — 스마트 AI 냉장고 식재료 관리 PWA</p>
-        <p className="mt-0.5">Gemini 3.8 Flash & Netlify Serverless PWA</p>
+        <p className="mt-0.5">Gemini AI & Netlify Serverless PWA</p>
       </footer>
 
       {/* Mobile Sticky Navigation */}

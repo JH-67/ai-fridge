@@ -129,3 +129,12 @@ export const UNITS = [
   "봉",
   "박스"
 ];
+
+// 하단 메뉴(스마트폰)와 상단 메뉴(PC)에서 함께 쓰는 메뉴 목록
+// activeFor: 이 메뉴가 선택된 것으로 보일 화면들
+export const NAV_ITEMS = [
+  { id: 'dashboard', label: '홈', icon: 'home', activeFor: ['dashboard', 'detail'] },
+  { id: 'scanner', label: '상품 등록', icon: 'add_circle', activeFor: ['register', 'scanner', 'barcode'] },
+  { id: 'recipes', label: '레시피', icon: 'restaurant_menu', activeFor: ['recipes'] },
+  { id: 'mypage', label: '마이페이지', icon: 'person', activeFor: ['mypage'] }
+];

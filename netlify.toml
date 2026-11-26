@@ -3,6 +3,10 @@
   command = "npm run build"
   functions = "netlify/functions"
 
+# 함수가 src/shared 의 공용 파일을 함께 묶어 배포하도록 esbuild 사용
+[functions]
+  node_bundler = "esbuild"
+
 # Cache Service Worker for 0 seconds to ensure prompt updates
 [[headers]]
   for = "/sw.js"

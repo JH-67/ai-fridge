@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { getExpiryStatus, formatDate } from '../utils/dateUtils';
-import { CATEGORIES } from '../data/constants';
+import QuantitySheet from './QuantitySheet';
 
 // '지금 확인할 식재료'에서 처음에 보여줄 개수
 const URGENT_PREVIEW_COUNT = 5;
@@ -12,19 +12,26 @@ export default function Dashboard() {
     stats,
     setCurrentTab,
     setSelectedIngredientId,
-    consumeIngredient,
-    currentUser,
-    users
+    toggleFavorite,
+    deleteIngredients,
+    categories
   } = useApp();
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('전체');
+  // 마이페이지 카테고리 관리에서 카테고리를 누르고 들어오면 그 카테고리로 시작
+  const [selectedCategory, setSelectedCategory] = useState(() => {
+    const fromMyPage = sessionStorage.getItem('fridgeon_home_category');
+    sessionStorage.removeItem('fridgeon_home_category');
+    return fromMyPage || '전체';
+  });
   const [sortBy, setSortBy] = useState('expiry'); // 'expiry' | 'name' | 'latest'
   const [filterMode, setFilterMode] = useState('all'); // 'all' | 'warning' | 'expired' | storage
   const [showAllUrgent, setShowAllUrgent] = useState(false);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [sheetItemId, setSheetItemId] = useState(null); // 수량 조절 창에 보여줄 식재료
   const listRef = useRef(null);
 
-  const currentUserName = users.find(u => u.id === currentUser)?.name || '사용자';
 
   // 1. 소비기한 임박 식재료 (3일 이내)
   const expiringItems = useMemo(() => {
@@ -76,6 +83,9 @@ export default function Dashboard() {
         const { status } = getExpiryStatus(item.expiryDate);
         return status === 'expired';
       }
+      if (filterMode === 'favorite') {
+        return !!item.favorite;
+      }
       if (['냉장실', '냉동실', '신선실', '실온보관'].includes(filterMode)) {
         return item.storage === filterMode;
       }
@@ -95,15 +105,43 @@ export default function Dashboard() {
     });
   }, [ingredients, searchQuery, selectedCategory, filterMode, sortBy]);
 
+  const favoriteCount = useMemo(() => ingredients.filter(i => i.favorite).length, [ingredients]);
+
+  // ---------- 여러 개 선택 & 한 번에 삭제 ----------
+  const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const allVisibleSelected = filteredIngredients.length > 0 && filteredIngredients.every(i => selectedIdSet.has(i.id));
+
+  const toggleSelected = (id) => {
+    setSelectedIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
+  };
+
+  const toggleSelectAllVisible = () => {
+    const visibleIds = filteredIngredients.map(i => i.id);
+    setSelectedIds(prev => (allVisibleSelected
+      ? prev.filter(id => !visibleIds.includes(id))
+      : Array.from(new Set([...prev, ...visibleIds]))));
+  };
+
+  const exitSelectMode = () => {
+    setSelectMode(false);
+    setSelectedIds([]);
+  };
+
+  const handleDeleteSelected = () => {
+    const targets = ingredients.filter(i => selectedIdSet.has(i.id));
+    if (targets.length === 0) return;
+    const names = targets.slice(0, 5).map(i => i.name).join(', ') + (targets.length > 5 ? ` 외 ${targets.length - 5}가지` : '');
+    if (!window.confirm(`선택한 식재료 ${targets.length}가지를 삭제할까요?\n${names}\n\n삭제하면 되돌릴 수 없어요.`)) return;
+    deleteIngredients(targets.map(i => i.id));
+    exitSelectMode();
+  };
+
   const handleCardClick = (id) => {
     setSelectedIngredientId(id);
     setCurrentTab('detail');
   };
 
-  const handleQuickUse = (e, id) => {
-    e.stopPropagation();
-    consumeIngredient(id, 1);
-  };
+  const sheetItem = sheetItemId ? ingredients.find(i => i.id === sheetItemId) : null;
 
   // 요약 카드를 누르면 필터를 바꾸고 아래 목록으로 이동
   const handleStatClick = (mode) => {
@@ -117,34 +155,22 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-4 sm:space-y-5">
-      {/* 1. 현재 냉장고 & 빠른 이동 버튼 */}
-      <div className="bg-white rounded-xl border border-slate-200 p-3 sm:px-5 sm:py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span className="p-1.5 rounded-lg bg-mint-surface text-light-primary border border-sage-tint flex items-center justify-center shrink-0">
-            <span className="material-symbols-outlined text-xl">kitchen</span>
-          </span>
-          <div className="min-w-0">
-            <p className="text-[11px] text-slate-500 font-medium">현재 냉장고</p>
-            <h1 className="text-base font-bold text-slate-800 truncate">{currentUserName}</h1>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 sm:flex items-center gap-2">
-          <button
-            onClick={() => setCurrentTab('register')}
-            className="px-3 py-2.5 sm:py-1.5 bg-light-primary text-white rounded-lg text-sm sm:text-xs font-bold hover:opacity-95 flex items-center justify-center gap-1 shadow-xs cursor-pointer whitespace-nowrap"
-          >
-            <span className="material-symbols-outlined text-base">add</span>
-            <span>식재료 등록</span>
-          </button>
-          <button
-            onClick={() => setCurrentTab('recipes')}
-            className="px-3 py-2.5 sm:py-1.5 bg-emerald-50 text-light-primary border border-sage-tint rounded-lg text-sm sm:text-xs font-bold hover:bg-sage-tint flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
-          >
-            <span className="material-symbols-outlined text-base">auto_awesome</span>
-            <span>AI 레시피 추천</span>
-          </button>
-        </div>
+      {/* 1. 빠른 이동 버튼 (현재 냉장고 이름과 전환은 맨 위 막대에 있음) */}
+      <div className="grid grid-cols-2 gap-2 sm:max-w-md">
+        <button
+          onClick={() => setCurrentTab('scanner')}
+          className="h-12 px-3 bg-light-primary text-white rounded-xl text-sm font-bold hover:opacity-95 flex items-center justify-center gap-1 shadow-xs cursor-pointer whitespace-nowrap"
+        >
+          <span className="material-symbols-outlined text-xl">add</span>
+          <span>식재료 등록</span>
+        </button>
+        <button
+          onClick={() => setCurrentTab('recipes')}
+          className="h-12 px-3 bg-white text-light-primary border border-sage-tint rounded-xl text-sm font-bold hover:bg-mint-surface flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+        >
+          <span className="material-symbols-outlined text-xl">auto_awesome</span>
+          <span>AI 레시피 추천</span>
+        </button>
       </div>
 
       {/* 2. 요약 숫자 (전체 / 임박 / 기한 지남) — 누르면 아래 목록이 해당 항목만 보여줌 */}
@@ -212,7 +238,10 @@ export default function Dashboard() {
               </h2>
             </div>
             <button
-              onClick={() => setCurrentTab('recipes')}
+              onClick={() => {
+                sessionStorage.setItem('fridgeon_recipe_mode', 'expiring');
+                setCurrentTab('recipes');
+              }}
               className="shrink-0 text-xs font-bold text-amber-800 bg-white border border-amber-300 px-2.5 py-1.5 rounded-lg hover:bg-amber-100 flex items-center gap-1 cursor-pointer whitespace-nowrap"
             >
               <span className="material-symbols-outlined text-sm">auto_awesome</span>
@@ -272,100 +301,84 @@ export default function Dashboard() {
       )}
 
       {/* 4. 전체 보관 식재료 및 필터 */}
-      <section ref={listRef} className="scroll-mt-20 bg-white rounded-xl border border-slate-200 p-3 sm:p-5 shadow-xs space-y-3 sm:space-y-4">
-        {/* 검색 & 정렬 바 */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+      <section ref={listRef} className="scroll-mt-20 bg-white rounded-xl border border-slate-200 p-3 sm:p-5 shadow-xs space-y-3">
+        {/* 제목 + 선택 버튼 */}
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <h3 className="font-bold text-slate-800 text-base">보관 식재료</h3>
             <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
               {filteredIngredients.length}가지
             </span>
           </div>
-          <div className="flex items-center gap-2">
-            {/* 검색 입력 */}
-            <div className="relative flex-1 sm:w-56">
-              <span className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
-                <span className="material-symbols-outlined text-base">search</span>
-              </span>
-              <input
-                type="text"
-                placeholder="식재료 검색..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs sm:text-sm focus:bg-white focus:outline-none focus:border-light-primary transition-all"
-              />
-            </div>
-
-            {/* 정렬 */}
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs sm:text-sm text-slate-700 font-medium focus:outline-none focus:border-light-primary"
-            >
-              <option value="expiry">소비기한순</option>
-              <option value="latest">최근 등록순</option>
-              <option value="name">이름순</option>
-            </select>
-          </div>
-        </div>
-
-        {/* 보관 장소 필터 칩 */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
-          <button
-            onClick={() => setFilterMode('all')}
-            className={`px-2.5 py-1 rounded-md font-semibold shrink-0 cursor-pointer ${
-              filterMode === 'all' && selectedCategory === '전체'
-                ? 'bg-light-primary text-white'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            전체 ({ingredients.length})
-          </button>
-          {['냉장실', '냉동실', '신선실', '실온보관'].map(place => (
+          {ingredients.length > 0 && (
             <button
-              key={place}
-              onClick={() => setFilterMode(filterMode === place ? 'all' : place)}
-              className={`px-2.5 py-1 rounded-md font-medium shrink-0 cursor-pointer ${
-                filterMode === place
-                  ? 'bg-light-primary text-white font-semibold'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))}
+              className={`h-9 px-3 rounded-lg text-sm font-bold flex items-center gap-1 cursor-pointer ${
+                selectMode ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
             >
-              {place} ({stats.storageCounts[place] || 0})
-            </button>
-          ))}
-          <button
-            onClick={() => setFilterMode(filterMode === 'warning' ? 'all' : 'warning')}
-            className={`px-2.5 py-1 rounded-md font-semibold shrink-0 cursor-pointer ${
-              filterMode === 'warning'
-                ? 'bg-warning text-white'
-                : 'bg-amber-50 border border-amber-200 text-warning hover:bg-amber-100'
-            }`}
-          >
-            임박 ({stats.warning})
-          </button>
-          {stats.expired > 0 && (
-            <button
-              onClick={() => setFilterMode(filterMode === 'expired' ? 'all' : 'expired')}
-              className={`px-2.5 py-1 rounded-md font-semibold shrink-0 cursor-pointer ${
-                filterMode === 'expired'
-                  ? 'bg-error text-white'
-                  : 'bg-rose-50 border border-rose-200 text-error hover:bg-rose-100'
-              }`}
-            >
-              초과 ({stats.expired})
+              <span className="material-symbols-outlined text-base">{selectMode ? 'close' : 'checklist'}</span>
+              {selectMode ? '선택 취소' : '선택'}
             </button>
           )}
         </div>
 
-        {/* 카테고리 칩 바 */}
-        <div className="flex items-center gap-1 overflow-x-auto pb-1 text-[11px] border-t pt-2">
-          <span className="text-slate-400 shrink-0 font-medium mr-1">카테고리:</span>
-          {CATEGORIES.map(cat => (
+        {/* 검색 & 정렬 */}
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1">
+            <span className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
+              <span className="material-symbols-outlined text-base">search</span>
+            </span>
+            <input
+              type="search"
+              placeholder="식재료 검색"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-8 pr-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:border-light-primary transition-all"
+            />
+          </div>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value)}
+            aria-label="정렬"
+            className="px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 text-sm text-slate-700 font-medium focus:outline-none focus:border-light-primary"
+          >
+            <option value="expiry">기한순</option>
+            <option value="latest">최근 등록순</option>
+            <option value="name">이름순</option>
+          </select>
+        </div>
+
+        {/* 상태·보관 장소 필터 칩 */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs -mx-1 px-1">
+          {[
+            { id: 'all', label: `전체 ${ingredients.length}`, on: 'bg-light-primary text-white', off: 'bg-slate-100 text-slate-600' },
+            { id: 'favorite', label: `★ 즐겨찾기 ${favoriteCount}`, on: 'bg-yellow-500 text-white', off: 'bg-yellow-50 text-yellow-700 border border-yellow-200' },
+            { id: 'warning', label: `임박 ${stats.warning}`, on: 'bg-warning text-white', off: 'bg-amber-50 text-warning border border-amber-200' },
+            { id: 'expired', label: `기한 지남 ${stats.expired}`, on: 'bg-error text-white', off: 'bg-rose-50 text-error border border-rose-200' },
+            ...['냉장실', '냉동실', '신선실', '실온보관'].map(place => ({
+              id: place, label: `${place} ${stats.storageCounts[place] || 0}`, on: 'bg-light-primary text-white', off: 'bg-slate-100 text-slate-600'
+            }))
+          ].map(chip => (
+            <button
+              key={chip.id}
+              onClick={() => setFilterMode(filterMode === chip.id && chip.id !== 'all' ? 'all' : chip.id)}
+              className={`px-3 py-1.5 rounded-full font-semibold shrink-0 cursor-pointer whitespace-nowrap ${
+                filterMode === chip.id ? chip.on : chip.off
+              }`}
+            >
+              {chip.label}
+            </button>
+          ))}
+        </div>
+
+        {/* 카테고리 */}
+        <div className="flex items-center gap-1 overflow-x-auto pb-1 text-xs -mx-1 px-1">
+          {['전체', ...categories].map(cat => (
             <button
               key={cat}
               onClick={() => setSelectedCategory(cat)}
-              className={`px-2 py-0.5 rounded shrink-0 cursor-pointer ${
+              className={`px-2.5 py-1 rounded-md shrink-0 cursor-pointer whitespace-nowrap ${
                 selectedCategory === cat
                   ? 'bg-slate-800 text-white font-bold'
                   : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
@@ -376,102 +389,167 @@ export default function Dashboard() {
           ))}
         </div>
 
-        {/* 식재료 카드 그리드 */}
+        {/* 선택 모드 도구 막대 */}
+        {selectMode && (
+          <div className="sticky top-14 z-20 flex items-center justify-between gap-2 bg-slate-800 text-white rounded-xl px-3 py-2">
+            <label className="flex items-center gap-2 text-sm font-semibold cursor-pointer">
+              <input
+                type="checkbox"
+                checked={allVisibleSelected}
+                onChange={toggleSelectAllVisible}
+                className="w-5 h-5 accent-emerald-500"
+              />
+              {selectedIds.length > 0 ? `${selectedIds.length}개 선택됨` : '전체 선택'}
+            </label>
+            <button
+              onClick={handleDeleteSelected}
+              disabled={selectedIds.length === 0}
+              className="h-9 px-3 rounded-lg bg-rose-500 text-white text-sm font-bold flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <span className="material-symbols-outlined text-base">delete</span>
+              삭제
+            </button>
+          </div>
+        )}
+
+        {/* 식재료 목록 */}
         {filteredIngredients.length === 0 ? (
           <div className="text-center py-10 border-2 border-dashed border-slate-200 rounded-xl space-y-2">
             <span className="material-symbols-outlined text-3xl text-slate-300">inventory_2</span>
-            <p className="text-xs text-slate-500 font-medium">검색 조건에 맞는 식재료가 없습니다.</p>
-            <button
-              onClick={() => {
-                setSearchQuery('');
-                setSelectedCategory('전체');
-                setFilterMode('all');
-              }}
-              className="text-xs text-light-primary hover:underline font-semibold"
-            >
-              필터 초기화
-            </button>
+            {ingredients.length === 0 ? (
+              <>
+                <p className="text-sm text-slate-500 font-medium">아직 등록된 식재료가 없어요.</p>
+                <button
+                  onClick={() => setCurrentTab('scanner')}
+                  className="px-4 py-2.5 bg-light-primary text-white rounded-lg text-sm font-bold cursor-pointer"
+                >
+                  식재료 등록하기
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-slate-500 font-medium">조건에 맞는 식재료가 없어요.</p>
+                <button
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSelectedCategory('전체');
+                    setFilterMode('all');
+                  }}
+                  className="text-sm text-light-primary hover:underline font-semibold cursor-pointer"
+                >
+                  필터 초기화
+                </button>
+              </>
+            )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+          <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
             {filteredIngredients.map(item => {
               const { label, badgeClass, status } = getExpiryStatus(item.expiryDate);
               const isExpired = status === 'expired';
               const isWarning = status === 'warning';
+              const isSelected = selectedIdSet.has(item.id);
 
-              let cardBorder = 'border-slate-200 hover:border-light-primary bg-white';
-              if (isExpired) cardBorder = 'border-rose-200 bg-rose-50/15 hover:border-rose-400';
-              else if (isWarning) cardBorder = 'border-amber-200 bg-amber-50/15 hover:border-amber-400';
+              let cardStyle = 'border-slate-200 bg-white';
+              if (isExpired) cardStyle = 'border-rose-300 bg-rose-50/40 border-l-4 border-l-error';
+              else if (isWarning) cardStyle = 'border-amber-300 bg-amber-50/40 border-l-4 border-l-warning';
+              if (isSelected) cardStyle = 'border-light-primary bg-mint-surface ring-2 ring-light-primary/30';
 
               return (
-                <div
+                <li
                   key={item.id}
-                  onClick={() => handleCardClick(item.id)}
-                  className={`group p-3 sm:p-3.5 rounded-xl border ${cardBorder} shadow-xs hover:shadow-sm transition-all cursor-pointer flex flex-col justify-between`}
+                  onClick={() => (selectMode ? toggleSelected(item.id) : handleCardClick(item.id))}
+                  className={`relative p-2.5 rounded-xl border ${cardStyle} transition-all cursor-pointer flex items-center gap-3`}
                 >
-                  <div className="flex items-start gap-3">
-                    {/* 사진 (object-fit: contain) */}
-                    <div className="w-16 h-16 rounded-lg border border-slate-200 bg-white flex items-center justify-center overflow-hidden shrink-0 p-1">
-                      {item.imageUrl ? (
-                        <img
-                          src={item.imageUrl}
-                          alt={item.name}
-                          className="w-full h-full object-contain"
-                          onError={(e) => {
-                            e.target.onerror = null;
-                            e.target.src = "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=100&auto=format&fit=crop&q=80";
-                          }}
-                        />
-                      ) : (
-                        <span className="material-symbols-outlined text-2xl text-slate-300">restaurant</span>
-                      )}
+                  {selectMode && (
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={() => toggleSelected(item.id)}
+                      onClick={(e) => e.stopPropagation()}
+                      aria-label={`${item.name} 선택`}
+                      className="w-5 h-5 shrink-0 accent-emerald-600"
+                    />
+                  )}
+
+                  {/* 사진 */}
+                  <div className="w-16 h-16 rounded-lg border border-slate-200 bg-white flex items-center justify-center overflow-hidden shrink-0">
+                    {item.imageUrl ? (
+                      <img
+                        src={item.imageUrl}
+                        alt={item.name}
+                        className="w-full h-full object-contain"
+                        onError={(e) => {
+                          e.target.onerror = null;
+                          e.target.style.display = 'none';
+                        }}
+                      />
+                    ) : (
+                      <span className="material-symbols-outlined text-3xl text-slate-300">restaurant</span>
+                    )}
+                  </div>
+
+                  {/* 이름·수량·기한 */}
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-1">
+                      {isExpired && <span className="material-symbols-outlined text-base text-error shrink-0" aria-label="기한 지남">error</span>}
+                      {isWarning && <span className="material-symbols-outlined text-base text-warning shrink-0" aria-label="임박">schedule</span>}
+                      <h4 className="font-bold text-slate-800 text-[15px] truncate">{item.name}</h4>
                     </div>
-
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-start justify-between gap-1">
-                        <h4 className="font-bold text-slate-800 text-sm group-hover:text-light-primary transition-colors truncate">
-                          {item.name}
-                        </h4>
-                        <span className={`inline-flex px-1.5 py-0.5 text-[10px] rounded-full shrink-0 font-bold ${badgeClass}`}>
-                          {label}
-                        </span>
-                      </div>
-
-                      <p className="text-[11px] text-slate-400 mt-0.5">
-                          {item.category} · {item.storage || "냉장실"}
-                      </p>
-
-                      <div className="flex items-center justify-between mt-2 pt-1.5 border-t border-slate-100 text-xs">
-                        <span className="text-slate-600 font-medium">
-                          <strong className="text-slate-800 font-bold">{item.quantity}{item.unit}</strong>
-                        </span>
-                        <span className={`text-[11px] ${isExpired ? 'text-rose-500 font-bold' : 'text-slate-400'}`}>
-                          {formatDate(item.expiryDate)}
-                        </span>
-                      </div>
+                    <p className="text-sm text-slate-700 mt-0.5">
+                      <strong className="font-bold">{item.quantity}{item.unit}</strong>
+                      <span className="text-xs text-slate-400"> · {item.storage || '냉장실'} · {item.category}</span>
+                    </p>
+                    <div className="flex items-center gap-1.5 mt-1">
+                      <span className={`inline-flex px-2 py-0.5 text-[11px] rounded-full font-bold whitespace-nowrap ${badgeClass}`}>
+                        {label}
+                      </span>
+                      <span className={`text-[11px] ${isExpired ? 'text-rose-600 font-semibold' : 'text-slate-400'}`}>
+                        {formatDate(item.expiryDate)}
+                      </span>
                     </div>
                   </div>
 
-                  {/* 빠른 사용 버튼 */}
-                  <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between">
-                    <span className="text-[10px] text-slate-400 truncate max-w-[120px]">
-                      {item.memo || '메모 없음'}
-                    </span>
-                    <button
-                      onClick={(e) => handleQuickUse(e, item.id)}
-                      className="inline-flex items-center gap-0.5 px-2 py-1 rounded bg-slate-100 hover:bg-emerald-100 hover:text-emerald-800 text-[11px] font-semibold text-slate-700 transition-colors"
-                      title="1개 사용 (수량 차감)"
-                    >
-                      <span className="material-symbols-outlined text-xs">remove_circle_outline</span>
-                      <span>1{item.unit} 사용</span>
-                    </button>
-                  </div>
-                </div>
+                  {/* 즐겨찾기 + 1개 사용 */}
+                  {!selectMode && (
+                    <div className="flex flex-col items-end gap-1 shrink-0">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleFavorite(item.id);
+                        }}
+                        aria-label={item.favorite ? '즐겨찾기 해제' : '즐겨찾기'}
+                        aria-pressed={!!item.favorite}
+                        className="w-9 h-9 flex items-center justify-center rounded-lg hover:bg-slate-100 cursor-pointer"
+                      >
+                        <span
+                          className={`material-symbols-outlined text-[22px] ${item.favorite ? 'text-yellow-500' : 'text-slate-300'}`}
+                          style={item.favorite ? { fontVariationSettings: "'FILL' 1" } : undefined}
+                        >
+                          star
+                        </span>
+                      </button>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSheetItemId(item.id);
+                        }}
+                        className="inline-flex items-center gap-0.5 h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-emerald-100 hover:text-emerald-800 text-xs font-bold text-slate-700 transition-colors whitespace-nowrap cursor-pointer"
+                        title="사용한 양 빼기 · 수량 수정"
+                      >
+                        <span className="material-symbols-outlined text-sm">tune</span>
+                        수량
+                      </button>
+                    </div>
+                  )}
+                </li>
               );
             })}
-          </div>
+          </ul>
         )}
       </section>
+
+      {sheetItem && <QuantitySheet item={sheetItem} onClose={() => setSheetItemId(null)} />}
     </div>
   );
 }

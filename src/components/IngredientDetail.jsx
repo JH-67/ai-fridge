@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { getExpiryStatus, formatDate } from '../utils/dateUtils';
-import { CATEGORIES, STORAGE_TYPES, UNITS } from '../data/constants';
+import { STORAGE_TYPES, UNITS } from '../data/constants';
+import CategoryOptions from './CategoryOptions';
+import QuantitySheet from './QuantitySheet';
 
 export default function IngredientDetail() {
   const {
@@ -10,14 +12,14 @@ export default function IngredientDetail() {
     setSelectedIngredientId,
     updateIngredient,
     deleteIngredient,
-    consumeIngredient,
+    toggleFavorite,
     setCurrentTab
   } = useApp();
 
   const item = ingredients.find(i => i.id === selectedIngredientId);
 
   const [isEditing, setIsEditing] = useState(false);
-  const [useAmount, setUseAmount] = useState(1);
+  const [showQuantitySheet, setShowQuantitySheet] = useState(false);
 
   // 편집 폼 상태
   const [name, setName] = useState(item?.name || '');
@@ -58,11 +60,6 @@ export default function IngredientDetail() {
     setIsEditing(false);
   };
 
-  const handleConsume = () => {
-    const amount = Number(useAmount) || 1;
-    consumeIngredient(item.id, amount);
-  };
-
   const handleDelete = () => {
     if (window.confirm(`'${item.name}' 식재료를 냉장고에서 삭제하시겠습니까?`)) {
       deleteIngredient(item.id);
@@ -85,6 +82,14 @@ export default function IngredientDetail() {
         </button>
 
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => toggleFavorite(item.id)}
+            aria-pressed={!!item.favorite}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer ${item.favorite ? "border-yellow-300 bg-yellow-50 text-yellow-700" : "border-slate-300 text-slate-700 hover:bg-slate-50"}`}
+          >
+            <span className="material-symbols-outlined text-sm" style={item.favorite ? { fontVariationSettings: "'FILL' 1" } : undefined}>star</span>
+            <span>{item.favorite ? "즐겨찾기됨" : "즐겨찾기"}</span>
+          </button>
           {!isEditing && (
             <button
               onClick={() => setIsEditing(true)}
@@ -129,9 +134,7 @@ export default function IngredientDetail() {
                   onChange={(e) => setCategory(e.target.value)}
                   className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
                 >
-                  {CATEGORIES.filter(c => c !== '전체').map(c => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
+                  <CategoryOptions current={category} />
                 </select>
               </div>
 
@@ -288,46 +291,22 @@ export default function IngredientDetail() {
                   식재료 사용 및 수량 차감
                 </h4>
                 <p className="text-[11px] text-slate-400">
-                  사용한 만큼 수량이 줄어듭니다. 수량이 0이 되면 자동으로 삭제됩니다.
+                  예) 우유 1L 중 200ml 사용 → 800ml, 달걀 10개 중 2개 사용 → 8개. 모두 사용하면 삭제할지 물어봐요.
                 </p>
               </div>
 
-              <div className="flex items-center gap-2 pt-1">
-                <div className="flex items-center border border-slate-200 rounded-lg overflow-hidden bg-slate-50">
-                  <button
-                    onClick={() => setUseAmount(Math.max(1, useAmount - 1))}
-                    className="px-2.5 py-1.5 hover:bg-slate-200 text-slate-600 font-bold"
-                  >
-                    -
-                  </button>
-                  <input
-                    type="number"
-                    min="1"
-                    max={item.quantity}
-                    value={useAmount}
-                    onChange={(e) => setUseAmount(Math.max(1, Number(e.target.value)))}
-                    className="w-12 text-center text-xs font-bold bg-transparent focus:outline-none"
-                  />
-                  <button
-                    onClick={() => setUseAmount(Math.min(item.quantity, useAmount + 1))}
-                    className="px-2.5 py-1.5 hover:bg-slate-200 text-slate-600 font-bold"
-                  >
-                    +
-                  </button>
-                </div>
-
-                <button
-                  onClick={handleConsume}
-                  className="px-4 py-2 bg-light-primary text-white rounded-lg text-xs font-bold hover:opacity-95 shadow-xs cursor-pointer flex items-center gap-1"
-                >
-                  <span className="material-symbols-outlined text-sm">check</span>
-                  <span>{useAmount}{item.unit} 사용</span>
-                </button>
-              </div>
+              <button
+                onClick={() => setShowQuantitySheet(true)}
+                className="w-full h-12 bg-light-primary text-white rounded-xl text-sm font-bold hover:opacity-95 shadow-xs cursor-pointer flex items-center justify-center gap-1"
+              >
+                <span className="material-symbols-outlined text-base">tune</span>
+                <span>사용한 양 빼기 · 수량 수정</span>
+              </button>
             </div>
           </div>
         )}
       </div>
+      {showQuantitySheet && <QuantitySheet item={item} onClose={() => setShowQuantitySheet(false)} />}
     </div>
   );
 }

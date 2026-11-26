@@ -1,20 +1,27 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { useApp } from '../context/AppContext';
-import { CATEGORIES, STORAGE_TYPES, UNITS } from '../data/constants';
+import { STORAGE_TYPES, UNITS } from '../data/constants';
+import CategoryOptions from './CategoryOptions';
 import { compressImage, THUMBNAIL_IMAGE } from '../utils/imageUtils';
+import { localDateStr } from '../utils/scanUtils';
+
+// 오늘부터 N일 뒤 (기기 시간 기준)
+const daysFromToday = (days) => {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return localDateStr(d);
+};
 
 export default function RegisterForm() {
-  const { addIngredient, setCurrentTab } = useApp();
+  const { addDraft, setCurrentTab, setToastMessage } = useApp();
+  const nameInputRef = useRef(null);
 
   const [name, setName] = useState('');
   const [category, setCategory] = useState('채소류');
   const [storage, setStorage] = useState('냉장실');
   const [quantity, setQuantity] = useState(1);
   const [unit, setUnit] = useState('개');
-  const [expiryDate, setExpiryDate] = useState(() => {
-    const d = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    return d.toISOString().split('T')[0];
-  });
+  const [expiryDate, setExpiryDate] = useState(() => daysFromToday(7));
   const [imageUrl, setImageUrl] = useState('');
   const [memo, setMemo] = useState('');
   const [imagePreview, setImagePreview] = useState('');
@@ -42,18 +49,28 @@ export default function RegisterForm() {
       return;
     }
 
-    addIngredient({
+    // 바로 등록하지 않고 아래 '등록 대기 목록'에 담습니다. (여러 개를 연속으로 입력한 뒤 한 번에 등록)
+    addDraft({
       name: name.trim(),
       category,
       storage,
-      quantity: Number(quantity) || 1,
+      quantity: Number(quantity) > 0 ? Number(quantity) : 1,
       unit,
       expiryDate,
       imageUrl: imageUrl || '',
       memo: memo.trim()
     });
+    setToastMessage(`${name.trim()}을(를) 등록 대기 목록에 담았어요.`);
+    setTimeout(() => setToastMessage(null), 2500);
 
-    setCurrentTab('dashboard');
+    // 다음 식재료를 바로 입력할 수 있도록 이름·수량·사진·메모만 비우고, 카테고리·보관 장소·단위는 유지
+    setName('');
+    setQuantity(1);
+    setImageUrl('');
+    setImagePreview('');
+    setMemo('');
+    setExpiryDate(daysFromToday(7));
+    nameInputRef.current?.focus();
   };
 
   return (
@@ -65,16 +82,9 @@ export default function RegisterForm() {
             식재료 직접 등록
           </h2>
           <p className="text-xs text-slate-500">
-            구입한 식재료의 보관 정보와 소비기한을 입력하세요.
+            입력한 식재료는 아래 목록에 담기고, 여러 개를 담은 뒤 한 번에 등록할 수 있어요.
           </p>
         </div>
-        <button
-          onClick={() => setCurrentTab('scanner')}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-mint-surface text-light-primary border border-sage-tint text-xs font-bold hover:bg-sage-tint cursor-pointer"
-        >
-          <span className="material-symbols-outlined text-base">photo_camera</span>
-          <span>AI 사진 분석</span>
-        </button>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4 text-xs">
@@ -131,7 +141,8 @@ export default function RegisterForm() {
           <input
             type="text"
             required
-            placeholder="예: 완숙 토마토, 서울우유, 찌개용 두부"
+            ref={nameInputRef}
+            placeholder="예: 완숙 토마토, 우유, 찌개용 두부"
             value={name}
             onChange={(e) => setName(e.target.value)}
             className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-light-primary"
@@ -147,9 +158,7 @@ export default function RegisterForm() {
               onChange={(e) => setCategory(e.target.value)}
               className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
             >
-              {CATEGORIES.filter(c => c !== '전체').map(c => (
-                <option key={c} value={c}>{c}</option>
-              ))}
+              <CategoryOptions current={category} />
             </select>
           </div>
 
@@ -207,11 +216,8 @@ export default function RegisterForm() {
                 <button
                   type="button"
                   key={days}
-                  onClick={() => {
-                    const target = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
-                    setExpiryDate(target.toISOString().split('T')[0]);
-                  }}
-                  className="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+                  onClick={() => setExpiryDate(daysFromToday(days))}
+                  className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
                 >
                   +{days}일
                 </button>
@@ -244,15 +250,16 @@ export default function RegisterForm() {
           <button
             type="button"
             onClick={() => setCurrentTab('dashboard')}
-            className="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 font-semibold hover:bg-slate-50 cursor-pointer"
+            className="px-4 py-3 rounded-lg border border-slate-300 text-slate-600 text-sm font-semibold hover:bg-slate-50 cursor-pointer"
           >
-            취소
+            홈으로
           </button>
           <button
             type="submit"
-            className="px-5 py-2 rounded-lg bg-light-primary text-white font-bold hover:opacity-95 shadow-xs cursor-pointer"
+            className="px-5 py-3 rounded-lg bg-light-primary text-white text-sm font-bold hover:opacity-95 shadow-xs cursor-pointer flex items-center gap-1"
           >
-            등록 완료
+            <span className="material-symbols-outlined text-base">playlist_add</span>
+            목록에 담기
           </button>
         </div>
       </form>

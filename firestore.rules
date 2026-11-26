@@ -1,0 +1,70 @@
+rules_version = '2';
+
+// 냉장고ON Firestore 보안 규칙
+// Firebase 콘솔 > Firestore Database > 규칙 탭에 이 파일 내용을 그대로 붙여 넣고 [게시]를 누르세요.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isMember(fridgeId) {
+      return signedIn() &&
+        request.auth.uid in get(/databases/$(database)/documents/fridges/$(fridgeId)).data.members;
+    }
+
+    // 내 정보: 나만 읽고 쓰기
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /fridges/{fridgeId} {
+      // 함께 쓰는 사람(members)만 읽기
+      allow read: if signedIn() && request.auth.uid in resource.data.members;
+
+      // 만들기: 만든 사람 = 나, 처음 멤버 = 나 혼자
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.members == [request.auth.uid];
+
+      // 수정
+      allow update: if signedIn() && (
+        // 1) 멤버가 이름 등 수정 (만든 사람·멤버 목록은 그대로)
+        (request.auth.uid in resource.data.members
+          && request.resource.data.ownerUid == resource.data.ownerUid
+          && request.resource.data.members == resource.data.members)
+        // 2) 멤버가 스스로 나가기 (만든 사람은 나가기 대신 삭제)
+        || (request.auth.uid in resource.data.members
+          && request.auth.uid != resource.data.ownerUid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
+          && !(request.auth.uid in request.resource.data.members)
+          && request.resource.data.members.size() == resource.data.members.size() - 1)
+        // 3) 유효한 초대 코드로 나를 멤버에 추가
+        || (!(request.auth.uid in resource.data.members)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'joinCode'])
+          && request.resource.data.members == resource.data.members.concat([request.auth.uid])
+          && exists(/databases/$(database)/documents/invites/$(request.resource.data.joinCode))
+          && get(/databases/$(database)/documents/invites/$(request.resource.data.joinCode)).data.fridgeId == fridgeId
+          && get(/databases/$(database)/documents/invites/$(request.resource.data.joinCode)).data.expiresAt > request.time)
+      );
+
+      // 삭제: 만든 사람만
+      allow delete: if signedIn() && request.auth.uid == resource.data.ownerUid;
+
+      // 식재료: 그 냉장고의 멤버만
+      match /items/{itemId} {
+        allow read, write: if isMember(fridgeId);
+      }
+    }
+
+    // 초대 코드: 코드를 아는 로그인 사용자는 읽기(목록 조회는 불가), 멤버만 만들기
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.createdBy == request.auth.uid
+        && isMember(request.resource.data.fridgeId);
+      allow delete: if signedIn() && resource.data.createdBy == request.auth.uid;
+    }
+  }
+}

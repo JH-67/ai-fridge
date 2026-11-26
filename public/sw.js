@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fridgeon-v2';
+const CACHE_NAME = 'fridgeon-v3';
 
 // Static resources to cache on install
 const PRECACHE_ASSETS = [
@@ -41,8 +41,14 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
-  // 1. Never cache serverless Netlify function requests or external Gemini API calls
-  if (url.pathname.startsWith('/.netlify/functions') || url.hostname.includes('googleapis.com')) {
+  // 0. 서비스 워커가 건드리지 않는 요청
+  //    - 다른 사이트(Firebase 로그인·데이터베이스, Gemini, 바코드 상품 정보, 이미지 등): 브라우저가 직접 처리
+  //    - 개발 서버 파일(/src, /node_modules, /@vite): 캐시하면 수정한 코드와 옛 코드가 섞임
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/src/') || url.pathname.startsWith('/node_modules/') || url.pathname.startsWith('/@')) return;
+
+  // 1. Never cache serverless Netlify function requests
+  if (url.pathname.startsWith('/.netlify/functions')) {
     event.respondWith(
       fetch(event.request).catch((err) => {
         console.warn('[Service Worker] API network offline:', err);
@@ -59,6 +65,9 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
+
+  // GET이 아닌 요청은 저장하지 않음
+  if (event.request.method !== 'GET') return;
 
   // 2. Navigation requests: Network first with index.html fallback
   if (event.request.mode === 'navigate') {

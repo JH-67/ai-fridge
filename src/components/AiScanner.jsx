@@ -1,7 +1,8 @@
 import React, { useState, useRef, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { analyzeIngredientImage } from '../services/geminiService';
-import { CATEGORIES, STORAGE_TYPES, UNITS } from '../data/constants';
+import { STORAGE_TYPES, UNITS } from '../data/constants';
+import CategoryOptions from './CategoryOptions';
 import { compressImage, ANALYSIS_IMAGE, THUMBNAIL_IMAGE } from '../utils/imageUtils';
 import { normalizeScannedItem } from '../utils/scanUtils';
 
@@ -175,12 +176,6 @@ export default function AiScanner() {
             </p>
           </div>
         </div>
-        <button
-          onClick={() => setCurrentTab('register')}
-          className="text-xs font-semibold text-slate-600 hover:text-light-primary border px-2.5 py-1.5 rounded-lg"
-        >
-          직접 입력
-        </button>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -360,9 +355,7 @@ export default function AiScanner() {
                           onChange={(e) => handleItemFieldChange(index, 'category', e.target.value)}
                           className="w-full px-2 py-1 border border-slate-200 rounded bg-white focus:border-light-primary"
                         >
-                          {CATEGORIES.filter(c => c !== '전체').map(c => (
-                            <option key={c} value={c}>{c}</option>
-                          ))}
+                          <CategoryOptions current={item.category} />
                         </select>
                       </div>
 

@@ -7,6 +7,9 @@
  *   시간이 모자라면 504를 돌려주고, 앱(브라우저)이 사용자 키로 직접 호출을 이어서 시도할 수 있습니다.
  */
 
+// 요청 문구와 응답 해석은 앱과 함께 쓰는 파일에서 가져옵니다.
+import { buildImageRequest, buildRecipeRequest, parseGeminiJson } from '../../src/shared/geminiPrompts.js';
+
 // generateContent 및 멀티모달 비전 지원 모델 (앞에서부터 순서대로 시도)
 const CANDIDATE_MODELS = [
   'gemini-3.8-flash',
@@ -43,115 +46,6 @@ function makeError(status, type, message, logs) {
   err.type = type;
   if (logs) err.logs = logs;
   return err;
-}
-
-// ---------- 프롬프트 ----------
-
-function buildImageRequest(payload) {
-  const { base64Image, mimeType = 'image/jpeg' } = payload || {};
-  const cleanBase64 = (base64Image || '').replace(/^data:image\/[\w.+-]+;base64,/, '');
-  if (!cleanBase64) {
-    throw makeError(400, 'BAD_REQUEST', '분석할 사진 데이터가 없습니다. 사진을 다시 선택해 주세요.');
-  }
-
-  const prompt = `
-당신은 냉장고 식재료 분석 AI입니다.
-업로드된 이미지를 꼼꼼히 분석하여 실제로 보이는 식재료 정보를 추출하고 순수 JSON 배열로 반환해 주세요.
-
-규칙:
-1. 사진에 명확하게 보이는 식재료만 인식해 주세요.
-2. 사진상으로 판단하기 어려운 항목은 추측하여 추가하지 마세요.
-3. 각 항목 필드:
-   - name: 식재료 이름 (예: "토마토", "닭가슴살", "두부", "우유") — 반드시 자연스러운 한국어로 작성
-   - category: '채소류', '과일류', '수산물', '육류/계란', '유제품', '가공식품', '곡류/잡곡', '양념/소스', '기타' 중 하나
-   - storage: '냉장실', '냉동실', '신선실', '실온보관' 중 적합한 보관 장소
-   - quantity: 사진에서 추정 가능한 수량 (추정 어려우면 1)
-   - unit: 단위 (개, 팩, 봉, g, kg, ml, L 등)
-   - expiryDate: 사진 이미지에서 소비기한/유통기한 날짜(YYYY-MM-DD 형식)가 명확하게 보이는 경우에만 해당 날짜를 문자열로 넣고, 사진상에 표시가 없으면 반드시 빈 문자열("")로 넣어 주세요. (임의의 날짜 추가 금지)
-   - confidence: 인식 신뢰도(1~100 정수)
-   - memo: 식재료 상태에 대한 간단한 메모 (한국어로 작성)
-4. 식재료가 하나도 보이지 않으면 빈 배열 []을 반환해 주세요.
-5. 반드시 순수 JSON 배열만 출력해 주세요. 마크다운 코드블록(\`\`\`json)은 포함하지 마세요.
-`;
-
-  return {
-    contents: [{
-      parts: [
-        { text: prompt },
-        { inline_data: { mime_type: mimeType, data: cleanBase64 } }
-      ]
-    }],
-    generationConfig: {
-      temperature: 0.1,
-      response_mime_type: 'application/json'
-    }
-  };
-}
-
-function buildRecipeRequest(payload) {
-  const { ingredients } = payload || {};
-  if (!Array.isArray(ingredients) || ingredients.length === 0) {
-    throw makeError(400, 'BAD_REQUEST', '등록된 식재료가 없습니다. 먼저 식재료를 추가해 주세요.');
-  }
-
-  const ingredientListStr = ingredients
-    .map(item => `- ${item.name} (${item.quantity}${item.unit || ''}, 보관: ${item.storage || '냉장실'}, 소비기한: ${item.expiryDate || '미입력'})`)
-    .join('\n');
-
-  const prompt = `
-당신은 실용적이고 창의적인 요리 전문가입니다.
-사용자의 현재 냉장고에 보관하고 있는 실제 식재료 목록을 바탕으로, 가급적 소비기한이 가까운 재료를 먼저 활용하는 레시피 3가지를 추천해 주세요.
-
-현재 보유 식재료 목록:
-${ingredientListStr}
-
-요구사항:
-1. 반드시 실제로 보유한 식재료를 주재료로 사용해 주세요.
-2. 각 레시피 형식:
-   - title: 레시피 이름 (한국어)
-   - description: 짧은 소개 및 특징 (한국어)
-   - time: 예상 조리 시간 (예: "15분")
-   - difficulty: "쉬움" | "보통" | "어려움"
-   - category: "한식" | "양식" | "중식" | "일식" | "간식류"
-   - usedIngredients: 냉장고 보유 재료 중 사용하는 재료 이름 배열 (목록에 적힌 이름 그대로)
-   - missingIngredients: 냉장고에 없어 추가로 필요한 재료/양념 배열
-   - steps: 상세 조리 순서 3~5개 배열 (한국어)
-   - tip: 유용한 요리 팁 (한국어)
-3. 반드시 정확히 3개의 순수 JSON 배열만 출력해 주세요. 마크다운(\`\`\`json) 없이 JSON만 반환해 주세요.
-`;
-
-  return {
-    contents: [{ parts: [{ text: prompt }] }],
-    generationConfig: {
-      temperature: 0.3,
-      response_mime_type: 'application/json'
-    }
-  };
-}
-
-// ---------- AI 응답 해석 ----------
-
-function parseGeminiJson(data) {
-  const candidate = data?.candidates?.[0];
-  const text = (candidate?.content?.parts || [])
-    .map(p => p.text || '')
-    .join('')
-    .trim();
-
-  if (!text) {
-    const reason = candidate?.finishReason || data?.promptFeedback?.blockReason || '응답 없음';
-    throw makeError(502, 'EMPTY_AI_RESPONSE',
-      `AI가 결과를 돌려주지 않았습니다(${reason}). 다른 사진으로 바꾸거나 잠시 후 다시 시도해 주세요.`);
-  }
-
-  const cleaned = text.replace(/```json/gi, '').replace(/```/g, '').trim();
-  try {
-    const parsed = JSON.parse(cleaned);
-    return Array.isArray(parsed) ? parsed : [parsed];
-  } catch (e) {
-    throw makeError(502, 'BAD_AI_RESPONSE',
-      'AI 응답 형식이 올바르지 않습니다. 잠시 후 다시 시도해 주세요.');
-  }
 }
 
 // ---------- 모델 호출 (시간 제한 + 모델 전환) ----------
