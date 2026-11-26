@@ -8,22 +8,24 @@ export default function RecipeRecommendations() {
 
   const [recipes, setRecipes] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [loadingMessage, setLoadingMessage] = useState('Generating recipes...');
+  const [loadingMessage, setLoadingMessage] = useState('레시피 생성 중...');
   const [errorMessage, setErrorMessage] = useState('');
 
-  // Find ingredients that are close to expiration
+  // 소비기한 임박 식재료 찾기
   const expiringItems = ingredients.filter(i => {
+    const { status, days } = getExpiryStatus(i.expiryDate);
     return status === 'warning' || (days >= 0 && days <= 3);
   });
 
-  // Generate AI recipe recommendations
+  // AI 레시피 추천 생성
   const handleGenerateRecipes = async () => {
     if (ingredients.length === 0) {
-      setErrorMessage('No ingredients registered. Please add ingredients first.');
+      setErrorMessage('등록된 식재료가 없습니다. 먼저 식재료를 추가해 주세요.');
+      return;
     }
 
     setIsLoading(true);
-    setLoadingMessage('Generating recipes...');
+    setLoadingMessage('레시피 생성 중...');
     setErrorMessage('');
 
     try {
@@ -34,16 +36,16 @@ export default function RecipeRecommendations() {
     } catch (err) {
       console.error(err);
       setErrorMessage(
-        err.message || 'Failed to generate AI recipes. Please check your Gemini API settings.'
+        err.message || 'AI 레시피 생성에 실패했습니다. Gemini API 설정을 확인해 주세요.'
       );
     } finally {
       setIsLoading(false);
     }
   };
 
-  // ?붾━ ?쒖옉 ???щ즺 ?먮룞 李④컧
+  // 요리 시작 시 재료 자동 차감
   const handleCookRecipe = (recipe) => {
-    if (!window.confirm(`'${recipe.title}' ?붾━瑜?留뚮뱶?쒓쿋?듬땲源?\n?ъ슜???앹옱猷?${recipe.usedIngredients.join(', ')})???섎웾???됱옣怨좎뿉???먮룞 李④컧?⑸땲??`)) {
+    if (!window.confirm(`'${recipe.title}' 요리를 시작하시겠습니까?\n사용하는 식재료(${recipe.usedIngredients.join(', ')})의 수량이 냉장고에서 자동으로 차감됩니다.`)) {
       return;
     }
 
@@ -58,12 +60,12 @@ export default function RecipeRecommendations() {
       }
     });
 
-    alert(`?붾━ ?꾨즺! ?됱옣怨??앹옱猷?${deductedCount}媛쒖쓽 ?섎웾??1???먮룞 李④컧?섏뿀?듬땲??`);
+    alert(`요리 완료! 냉장고 식재료 ${deductedCount}가지의 수량이 1씩 자동 차감되었습니다.`);
   };
 
   return (
     <div className="space-y-4">
-      {/* Header Bar */}
+      {/* 헤더 바 */}
       <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <span className="p-2 rounded-lg bg-mint-surface text-light-primary border border-sage-tint flex items-center justify-center">
@@ -71,10 +73,10 @@ export default function RecipeRecommendations() {
           </span>
           <div>
             <h2 className="text-base sm:text-lg font-bold text-slate-800">
-              蹂댁쑀 ?앹옱猷?湲곕컲 AI ?덉떆??異붿쿇
+              보유 식재료 기반 AI 레시피 추천
             </h2>
             <p className="text-xs text-slate-500">
-              ?꾩옱 ?됱옣怨좎뿉 ?깅줉???ㅼ젣 ?앹옱猷뚯? ?꾨컯 ?щ즺瑜??곗꽑 遺꾩꽍?섏뿬 留욎땄 ?붾━瑜??쒖븞?⑸땲??
+              현재 냉장고에 등록된 실제 식재료와 임박 순위를 고려하여 맞춤 레시피를 추천합니다.
             </p>
           </div>
         </div>
@@ -96,29 +98,29 @@ export default function RecipeRecommendations() {
           ) : (
             <>
               <span className="material-symbols-outlined text-base">psychology</span>
-              <span>?덈줈??AI ?덉떆??異붿쿇諛쏄린</span>
+              <span>새로운 AI 레시피 추천받기</span>
             </>
           )}
         </button>
       </div>
 
-      {/* Current Ingredients Bar */}
+      {/* 현재 식재료 바 */}
       <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-1.5 flex-wrap">
-          <span className="font-bold text-slate-700">Ingredients for recommendations ({ingredients.length}):</span>
+          <span className="font-bold text-slate-700">추천에 사용될 식재료 ({ingredients.length}가지):</span>
           {ingredients.slice(0, 5).map(i => (
             <span key={i.id} className="bg-white px-2 py-0.5 rounded border border-slate-200 text-slate-600">
               {i.name} ({i.quantity}{i.unit})
             </span>
           ))}
           {ingredients.length > 5 && (
-            <span className="text-slate-400 text-[11px]">+{ingredients.length - 5} more</span>
+            <span className="text-slate-400 text-[11px]">외 {ingredients.length - 5}가지</span>
           )}
         </div>
         {expiringItems.length > 0 && (
           <span className="text-amber-700 font-bold flex items-center gap-1 text-[11px]">
             <span className="w-2 h-2 rounded-full bg-warning animate-ping"></span>
-            Expiring soon: {expiringItems.length} ingredients
+            소비기한 임박: {expiringItems.length}가지
           </span>
         )}
       </div>
@@ -130,22 +132,22 @@ export default function RecipeRecommendations() {
         </div>
       )}
 
-      {/* If no recipes generated yet */}
+      {/* 레시피가 없을 때 초기 화면 */}
       {recipes.length === 0 && !isLoading && (
         <div className="bg-white rounded-xl border border-slate-200 p-10 text-center space-y-3">
           <div className="w-12 h-12 rounded-full bg-emerald-50 text-light-primary flex items-center justify-center mx-auto">
             <span className="material-symbols-outlined text-2xl">restaurant_menu</span>
           </div>
           <h3 className="font-bold text-slate-800 text-sm">
-            ?곷떒??'?덈줈??AI ?덉떆??異붿쿇諛쏄린' 踰꾪듉???뚮윭蹂댁꽭??
+            위의 '새로운 AI 레시피 추천받기' 버튼을 눌러보세요!
           </h3>
           <p className="text-xs text-slate-500 max-w-md mx-auto">
-            Gemini AI媛 ?꾩옱 ?됱옣怨좎뿉 ?깅줉???ㅼ젣 ?앹옱猷?紐⑸줉??諛뷀깢?쇰줈 ?꾨컯???щ즺遺???쒖꽌?濡??쒖슜?????덈뒗 嫄닿컯??硫붾돱瑜?利됱떆 留뚮뱾???쒕┰?덈떎.
+            Gemini AI가 현재 냉장고에 등록된 실제 식재료 목록을 바탕으로, 소비기한이 가까운 재료를 먼저 활용할 수 있는 맞춤 요리 레시피를 만들어 드립니다.
           </p>
         </div>
       )}
 
-      {/* Recipe Cards List */}
+      {/* 레시피 카드 목록 */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {recipes.map((recipe, index) => (
           <div
@@ -155,7 +157,7 @@ export default function RecipeRecommendations() {
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-mint-surface text-light-primary border border-sage-tint">
-                  {recipe.category || '異붿쿇 ?붾━'}
+                  {recipe.category || '추천 레시피'}
                 </span>
                 <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
                   <span className="flex items-center gap-0.5">
@@ -174,11 +176,11 @@ export default function RecipeRecommendations() {
                 <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">{recipe.description}</p>
               </div>
 
-              {/* Ingredients Details */}
+              {/* 재료 상세 */}
               <div className="space-y-1.5 text-xs pt-2 border-t">
                 <div>
                   <span className="font-bold text-emerald-800 block mb-1">
-                    ?????됱옣怨?蹂댁쑀 ?щ즺:
+                    ✅ 냉장고 보유 재료:
                   </span>
                   <div className="flex flex-wrap gap-1">
                     {recipe.usedIngredients?.map((item, i) => (
@@ -192,7 +194,7 @@ export default function RecipeRecommendations() {
                 {recipe.missingIngredients?.length > 0 && (
                   <div>
                     <span className="font-bold text-slate-500 block mb-1">
-                      + 異붽? ?꾩슂 ?щ즺/議곕?猷?
+                      + 추가 필요 재료/양념:
                     </span>
                     <div className="flex flex-wrap gap-1">
                       {recipe.missingIngredients?.map((item, i) => (
@@ -205,9 +207,9 @@ export default function RecipeRecommendations() {
                 )}
               </div>
 
-              {/* Steps */}
+              {/* 조리 순서 */}
               <div className="pt-2 border-t space-y-1 text-xs">
-                <span className="font-bold text-slate-700 block">議곕━ ?쒖꽌:</span>
+                <span className="font-bold text-slate-700 block">조리 순서:</span>
                 <ol className="space-y-1 text-slate-600 list-decimal list-inside pl-0.5 text-[11px]">
                   {recipe.steps?.map((step, idx) => (
                     <li key={idx} className="leading-relaxed">{step}</li>
@@ -223,15 +225,15 @@ export default function RecipeRecommendations() {
               )}
             </div>
 
-            {/* Cook action */}
+            {/* 요리 시작 버튼 */}
             <div className="pt-3 border-t flex items-center justify-between">
-              <span className="text-[10px] text-slate-400">?ъ슜???щ즺 ?먮룞 李④컧</span>
+              <span className="text-[10px] text-slate-400">사용 재료 자동 차감</span>
               <button
                 onClick={() => handleCookRecipe(recipe)}
                 className="px-3 py-1.5 bg-light-primary text-white rounded-lg text-xs font-bold hover:opacity-90 flex items-center gap-1 shadow-xs cursor-pointer"
               >
                 <span className="material-symbols-outlined text-sm">skillet</span>
-                <span>???붾━ 留뚮뱾湲?(?섎웾 李④컧)</span>
+                <span>이 레시피 요리하기 (재료 차감)</span>
               </button>
             </div>
           </div>

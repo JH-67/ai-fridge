@@ -21,7 +21,7 @@ export default function Header() {
   const [tempApiKey, setTempApiKey] = useState(apiKey);
   const [newUserName, setNewUserName] = useState('');
 
-  const currentUserName = users.find(u => u.id === currentUser)?.name || 'User';
+  const currentUserName = users.find(u => u.id === currentUser)?.name || '사용자';
 
   const handleSaveKey = (e) => {
     e.preventDefault();
@@ -41,7 +41,7 @@ export default function Header() {
   return (
     <>
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 px-3 sm:px-6 py-2.5 flex items-center justify-between">
-        {/* Brand & Desktop Navigation */}
+        {/* 브랜드 & 데스크탑 네비게이션 */}
         <div className="flex items-center gap-4 sm:gap-6">
           <button
             onClick={() => setCurrentTab('dashboard')}
@@ -52,23 +52,23 @@ export default function Header() {
             </div>
             <div>
               <span className="font-extrabold text-lg sm:text-xl tracking-tight text-light-primary">
-                AI Fridge <span className="text-emerald-500">ON</span>
+                냉장고 <span className="text-emerald-500">ON</span>
               </span>
             </div>
           </button>
 
-          {/* Current Refrigerator Name Tag */}
+          {/* 현재 냉장고 이름 태그 */}
           <button
             onClick={() => setShowUserModal(true)}
             className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-mint-surface border border-sage-tint text-light-primary hover:bg-sage-tint text-xs font-bold transition-all cursor-pointer"
-            title="Change refrigerator"
+            title="냉장고 변경"
           >
             <span className="material-symbols-outlined text-sm">home</span>
             <span>{currentUserName}</span>
             <span className="material-symbols-outlined text-xs">arrow_drop_down</span>
           </button>
 
-          {/* Desktop Nav */}
+          {/* 데스크탑 네비게이션 */}
           <nav className="hidden md:flex items-center gap-1 text-xs sm:text-sm font-semibold">
             <button
               onClick={() => setCurrentTab('dashboard')}
@@ -79,7 +79,7 @@ export default function Header() {
               }`}
             >
               <span className="material-symbols-outlined text-base">dashboard</span>
-              <span>Dashboard</span>
+              <span>대시보드</span>
             </button>
 
             <button
@@ -91,7 +91,7 @@ export default function Header() {
               }`}
             >
               <span className="material-symbols-outlined text-base">add_circle</span>
-              <span>Add Ingredient</span>
+              <span>식재료 등록</span>
             </button>
 
             <button
@@ -103,7 +103,7 @@ export default function Header() {
               }`}
             >
               <span className="material-symbols-outlined text-base">photo_camera</span>
-              <span>AI Scan</span>
+              <span>AI 스캔</span>
             </button>
 
             <button
@@ -115,14 +115,14 @@ export default function Header() {
               }`}
             >
               <span className="material-symbols-outlined text-base">auto_awesome</span>
-              <span>AI Recipes</span>
+              <span>AI 레시피</span>
             </button>
           </nav>
         </div>
 
-        {/* Header Right Actions */}
+        {/* 헤더 우측 액션 버튼 */}
         <div className="flex items-center gap-1.5 sm:gap-2.5">
-          {/* Notification Toggle Button */}
+          {/* 알림 토글 버튼 */}
           <button
             onClick={toggleNotifications}
             className={`p-1.5 sm:px-2.5 sm:py-1 rounded-lg text-xs font-semibold border flex items-center gap-1 transition-all cursor-pointer ${
@@ -130,50 +130,50 @@ export default function Header() {
                 ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
                 : 'bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-200'
             }`}
-            title={notificationsEnabled ? '釉뚮씪?곗? ?뚮퉬湲고븳 ?뚮┝ 耳쒖쭚' : '釉뚮씪?곗? ?뚮퉬湲고븳 ?뚮┝ ?꾧린/耳쒓린'}
+            title={notificationsEnabled ? '소비기한 알림 끄기' : '소비기한 알림 켜기/끄기'}
           >
             <span className="material-symbols-outlined text-base">
               {notificationsEnabled ? 'notifications_active' : 'notifications_off'}
             </span>
             <span className="hidden sm:inline">
-              {notificationsEnabled ? '?뚮┝ ON' : '?뚮┝ OFF'}
+              {notificationsEnabled ? '알림 ON' : '알림 OFF'}
             </span>
           </button>
 
-          {/* Gemini API Key Setting Button */}
+          {/* Gemini API 키 설정 버튼 */}
           <button
             onClick={() => {
               setTempApiKey(apiKey);
               setShowKeyModal(true);
             }}
             className="p-1.5 sm:px-2.5 sm:py-1 rounded-lg text-xs font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 flex items-center gap-1 transition-all cursor-pointer"
-            title="Gemini API Key ?ㅼ젙"
+            title="Gemini API 키 설정"
           >
             <span className="material-symbols-outlined text-base text-light-primary">key</span>
-            <span className="hidden lg:inline">{apiKey ? 'API Connected' : 'API Settings'}</span>
+            <span className="hidden lg:inline">{apiKey ? 'API 연결됨' : 'API 설정'}</span>
           </button>
 
-          {/* Quick Add Button */}
+          {/* 빠른 등록 버튼 */}
           <button
             onClick={() => setCurrentTab('register')}
             className="inline-flex items-center gap-1 px-3 py-1.5 bg-light-primary text-white hover:opacity-95 active:scale-95 rounded-lg text-xs sm:text-sm font-semibold shadow-xs transition-all cursor-pointer"
           >
             <span className="material-symbols-outlined text-base">add</span>
-            <span>?앹옱猷?異붽?</span>
+            <span>식재료 추가</span>
           </button>
 
-          {/* Refrigerator Switcher for Mobile */}
+          {/* 모바일 냉장고 전환 */}
           <button
             onClick={() => setShowUserModal(true)}
             className="sm:hidden p-1.5 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 cursor-pointer"
-            title="Change refrigerator"
+            title="냉장고 변경"
           >
             <span className="material-symbols-outlined text-base">kitchen</span>
           </button>
         </div>
       </header>
 
-      {/* 1. User / Refrigerator Selection Modal (Rendered to document.body via Portal) */}
+      {/* 1. 냉장고 선택 모달 */}
       {showUserModal && typeof document !== 'undefined' && createPortal(
         <div
           className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
@@ -186,25 +186,26 @@ export default function Header() {
             role="dialog"
             aria-modal="true"
           >
-            {/* Header */}
+            {/* 헤더 */}
             <div className="flex items-center justify-between border-b pb-3 shrink-0">
               <h3 className="font-bold text-slate-800 text-base flex items-center gap-2">
                 <span className="material-symbols-outlined text-light-primary">kitchen</span>
-                ?됱옣怨??좏깮 諛?蹂寃?              </h3>
+                냉장고 선택 및 관리
+              </h3>
               <button
                 onClick={() => setShowUserModal(false)}
                 className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer rounded-lg hover:bg-slate-100"
-                aria-label="?リ린"
+                aria-label="닫기"
               >
                 <span className="material-symbols-outlined">close</span>
               </button>
             </div>
 
             <p className="text-xs text-slate-500 shrink-0">
-              ?좏깮???됱옣怨좊퀎濡??앹옱猷?諛??뚮퉬湲고븳 紐⑸줉???낅┰?곸쑝濡?遺꾨━ 蹂닿??⑸땲??
+              선택한 냉장고별로 식재료와 소비기한 목록이 독립적으로 관리됩니다.
             </p>
 
-            {/* Scrollable User List (overflow-y: auto) */}
+            {/* 냉장고 목록 */}
             <div className="space-y-2 overflow-y-auto flex-1 min-h-[120px] max-h-[40dvh] pr-1">
               {users.map(u => (
                 <button
@@ -230,11 +231,11 @@ export default function Header() {
               ))}
             </div>
 
-            {/* Add New Refrigerator Form (Always anchored at bottom, shrink-0) */}
+            {/* 새 냉장고 추가 폼 */}
             <form onSubmit={handleCreateUser} className="pt-3 border-t flex gap-2 shrink-0">
               <input
                 type="text"
-                placeholder="???됱옣怨??대쫫 (?? 源移섎깋?κ퀬)"
+                placeholder="새 냉장고 이름 (예: 거실 김치냉장고)"
                 value={newUserName}
                 onChange={(e) => setNewUserName(e.target.value)}
                 className="flex-1 px-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-light-primary"
@@ -243,7 +244,7 @@ export default function Header() {
                 type="submit"
                 className="px-3.5 py-2 bg-light-primary text-white text-xs font-semibold rounded-lg hover:opacity-90 shrink-0 cursor-pointer"
               >
-                異붽?
+                추가
               </button>
             </form>
           </div>
@@ -251,7 +252,7 @@ export default function Header() {
         document.body
       )}
 
-      {/* 2. API Key Modal (Rendered to document.body via Portal) */}
+      {/* 2. API 키 설정 모달 */}
       {showKeyModal && typeof document !== 'undefined' && createPortal(
         <div
           className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
@@ -264,39 +265,39 @@ export default function Header() {
             role="dialog"
             aria-modal="true"
           >
-            {/* Header */}
+            {/* 헤더 */}
             <div className="flex items-center justify-between border-b pb-3 shrink-0">
               <h3 className="font-bold text-slate-800 text-base sm:text-lg flex items-center gap-2">
                 <span className="material-symbols-outlined text-light-primary">key</span>
-                Gemini API Key ?ㅼ젙
+                Gemini API 키 설정
               </h3>
               <button
                 onClick={() => setShowKeyModal(false)}
                 className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer rounded-lg hover:bg-slate-100"
-                aria-label="?リ린"
+                aria-label="닫기"
               >
                 <span className="material-symbols-outlined">close</span>
               </button>
             </div>
 
-            {/* Scrollable Content Body */}
+            {/* 안내 내용 */}
             <div className="space-y-3 overflow-y-auto flex-1 pr-1 text-xs">
               <div className="text-slate-600 space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
                 <p className="font-bold text-slate-800 flex items-center gap-1">
                   <span className="material-symbols-outlined text-sm text-light-primary">verified_user</span>
-                  蹂댁븞 諛?Netlify Serverless ?곕룞 ?덈궡:
+                  보안 및 Netlify 서버리스 동작 안내:
                 </p>
                 <p>
-                  1. <strong>Netlify 諛고룷 ??</strong> Netlify ?섍꼍蹂??<code>GEMINI_API_KEY</code>)???깅줉?섎㈃ 釉뚮씪?곗??????몄텧 ?놁씠 ?덉쟾?섍쾶 ?쒕쾭由ъ뒪 ?⑥닔(<code>/.netlify/functions/gemini</code>)濡??몄텧?⑸땲??
+                  1. <strong>Netlify 배포 시</strong> — Netlify 환경 변수에 <code>GEMINI_API_KEY</code>를 등록하면 사용자에게 키를 노출하지 않고 서버리스 함수(<code>/.netlify/functions/gemini</code>)를 통해 호출됩니다.
                 </p>
                 <p>
-                  2. <strong>濡쒖뺄/?꾩떆 ?ъ슜 ??</strong> ?꾨옒 ?낅젰???Google Gemini API Key瑜??낅젰?섏떆硫?釉뚮씪?곗? 濡쒖뺄 ??μ냼?먮쭔 ??λ릺??利됱떆 ?숈옉?⑸땲??
+                  2. <strong>로컬/테스트 사용 시</strong> — 아래에 Google Gemini API 키를 직접 입력하면 브라우저 로컬 환경에서 바로 작동합니다.
                 </p>
               </div>
 
               <form id="apiKeyForm" onSubmit={handleSaveKey} className="space-y-2 pt-1">
                 <label className="block text-xs font-semibold text-slate-700">
-                  Google Gemini API Key (AIzaSy...)
+                  Google Gemini API 키 (AIzaSy...)
                 </label>
                 <input
                   type="password"
@@ -308,21 +309,22 @@ export default function Header() {
               </form>
             </div>
 
-            {/* Footer Buttons (Always visible at bottom, shrink-0) */}
+            {/* 하단 버튼 */}
             <div className="flex justify-end gap-2 pt-3 border-t shrink-0">
               <button
                 type="button"
                 onClick={() => setShowKeyModal(false)}
                 className="px-3.5 py-1.5 border border-slate-300 text-slate-600 rounded-lg text-xs sm:text-sm hover:bg-slate-50 cursor-pointer"
               >
-                痍⑥냼
+                취소
               </button>
               <button
                 type="submit"
                 form="apiKeyForm"
                 className="px-4 py-1.5 bg-light-primary text-white rounded-lg text-xs sm:text-sm font-semibold hover:opacity-90 cursor-pointer shadow-xs"
               >
-                ??ν븯湲?              </button>
+                저장하기
+              </button>
             </div>
           </div>
         </div>,

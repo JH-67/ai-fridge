@@ -5,10 +5,10 @@ export default function MobileNav() {
   const { currentTab, setCurrentTab } = useApp();
 
   const navItems = [
-    { id: 'dashboard', label: 'Home', icon: 'dashboard' },
-    { id: 'register', label: 'Add', icon: 'add_circle' },
-    { id: 'scanner', label: 'AI Scan', icon: 'photo_camera' },
-    { id: 'recipes', label: 'AI Recipes', icon: 'auto_awesome' },
+    { id: 'dashboard', label: '홈', icon: 'dashboard' },
+    { id: 'register', label: '등록', icon: 'add_circle' },
+    { id: 'scanner', label: 'AI 스캔', icon: 'photo_camera' },
+    { id: 'recipes', label: 'AI 레시피', icon: 'auto_awesome' },
   ];
 
   return (

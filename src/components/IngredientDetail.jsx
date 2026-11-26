@@ -19,24 +19,25 @@ export default function IngredientDetail() {
   const [isEditing, setIsEditing] = useState(false);
   const [useAmount, setUseAmount] = useState(1);
 
-  // Edit form state
+  // 편집 폼 상태
   const [name, setName] = useState(item?.name || '');
-  const [category, setCategory] = useState(item?.category || 'Vegetables');
-  const [storage, setStorage] = useState(item?.storage || 'Refrigerator');
+  const [category, setCategory] = useState(item?.category || '채소류');
+  const [storage, setStorage] = useState(item?.storage || '냉장실');
   const [quantity, setQuantity] = useState(item?.quantity || 1);
-  const [unit, setUnit] = useState(item?.unit || 'pcs');
+  const [unit, setUnit] = useState(item?.unit || '개');
   const [expiryDate, setExpiryDate] = useState(item?.expiryDate || '');
   const [memo, setMemo] = useState(item?.memo || '');
 
   if (!item) {
     return (
       <div className="bg-white rounded-xl border border-slate-200 p-8 text-center space-y-3">
-        <p className="text-slate-600 text-sm">?좏깮???앹옱猷뚮? 李얠쓣 ???놁뒿?덈떎.</p>
+        <p className="text-slate-600 text-sm">선택한 식재료를 찾을 수 없습니다.</p>
         <button
           onClick={() => setCurrentTab('dashboard')}
           className="px-4 py-2 bg-light-primary text-white rounded-lg text-xs font-bold"
         >
-          ??쒕낫?쒕줈 ?뚯븘媛湲?        </button>
+          대시보드로 돌아가기
+        </button>
       </div>
     );
   }
@@ -63,14 +64,14 @@ export default function IngredientDetail() {
   };
 
   const handleDelete = () => {
-    if (window.confirm(`'${item.name}' ?앹옱猷뚮? ?됱옣怨좎뿉????젣?섏떆寃좎뒿?덇퉴?`)) {
+    if (window.confirm(`'${item.name}' 식재료를 냉장고에서 삭제하시겠습니까?`)) {
       deleteIngredient(item.id);
     }
   };
 
   return (
     <div className="max-w-2xl mx-auto space-y-4">
-      {/* Top Action Bar */}
+      {/* 상단 액션 바 */}
       <div className="flex items-center justify-between">
         <button
           onClick={() => {
@@ -80,7 +81,7 @@ export default function IngredientDetail() {
           className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 hover:text-light-primary cursor-pointer"
         >
           <span className="material-symbols-outlined text-base">arrow_back</span>
-          <span>Back to list</span>
+          <span>목록으로</span>
         </button>
 
         <div className="flex items-center gap-2">
@@ -90,7 +91,7 @@ export default function IngredientDetail() {
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-semibold cursor-pointer"
             >
               <span className="material-symbols-outlined text-sm">edit</span>
-              <span>Edit</span>
+              <span>수정</span>
             </button>
           )}
           <button
@@ -98,19 +99,19 @@ export default function IngredientDetail() {
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-semibold cursor-pointer"
           >
             <span className="material-symbols-outlined text-sm">delete</span>
-            <span>Delete</span>
+            <span>삭제</span>
           </button>
         </div>
       </div>
 
-      {/* Main Card */}
+      {/* 메인 카드 */}
       <div className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-5">
         {isEditing ? (
           <form onSubmit={handleSaveEdit} className="space-y-4 text-xs">
-            <h3 className="text-base font-bold text-slate-800 border-b pb-2">Edit Ingredient Information</h3>
+            <h3 className="text-base font-bold text-slate-800 border-b pb-2">식재료 정보 수정</h3>
 
             <div>
-              <label className="block text-slate-600 font-bold mb-1">Ingredient Name</label>
+              <label className="block text-slate-600 font-bold mb-1">식재료 이름</label>
               <input
                 type="text"
                 required
@@ -122,20 +123,20 @@ export default function IngredientDetail() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-slate-600 font-bold mb-1">遺꾨쪟</label>
+                <label className="block text-slate-600 font-bold mb-1">카테고리</label>
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
                   className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
                 >
-                  {CATEGORIES.filter(c => c !== '?꾩껜').map(c => (
+                  {CATEGORIES.filter(c => c !== '전체').map(c => (
                     <option key={c} value={c}>{c}</option>
                   ))}
                 </select>
               </div>
 
               <div>
-                <label className="block text-slate-600 font-bold mb-1">蹂닿? ?μ냼</label>
+                <label className="block text-slate-600 font-bold mb-1">보관 장소</label>
                 <select
                   value={storage}
                   onChange={(e) => setStorage(e.target.value)}
@@ -150,7 +151,7 @@ export default function IngredientDetail() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-slate-600 font-bold mb-1">?섎웾</label>
+                <label className="block text-slate-600 font-bold mb-1">수량</label>
                 <input
                   type="number"
                   min="0.1"
@@ -162,7 +163,7 @@ export default function IngredientDetail() {
               </div>
 
               <div>
-                <label className="block text-slate-600 font-bold mb-1">?⑥쐞</label>
+                <label className="block text-slate-600 font-bold mb-1">단위</label>
                 <select
                   value={unit}
                   onChange={(e) => setUnit(e.target.value)}
@@ -176,7 +177,7 @@ export default function IngredientDetail() {
             </div>
 
             <div>
-              <label className="block text-slate-600 font-bold mb-1">?뚮퉬湲고븳</label>
+              <label className="block text-slate-600 font-bold mb-1">소비기한</label>
               <input
                 type="date"
                 required
@@ -187,7 +188,7 @@ export default function IngredientDetail() {
             </div>
 
             <div>
-              <label className="block text-slate-600 font-bold mb-1">硫붾え</label>
+              <label className="block text-slate-600 font-bold mb-1">메모</label>
               <input
                 type="text"
                 value={memo}
@@ -202,19 +203,19 @@ export default function IngredientDetail() {
                 onClick={() => setIsEditing(false)}
                 className="px-3.5 py-1.5 border border-slate-300 rounded-lg font-semibold text-slate-600 hover:bg-slate-50"
               >
-                痍⑥냼
+                취소
               </button>
               <button
                 type="submit"
                 className="px-4 py-1.5 bg-light-primary text-white rounded-lg font-bold hover:opacity-95 shadow-xs"
               >
-                ????꾨즺
+                수정 완료
               </button>
             </div>
           </form>
         ) : (
           <div className="space-y-5">
-            {/* Top Info with object-fit: contain to prevent crop/distortion */}
+            {/* 상단 정보 (object-fit: contain) */}
             <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
               <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl border border-slate-200 bg-white flex items-center justify-center overflow-hidden shrink-0 p-1.5 shadow-xs">
                 {item.imageUrl ? (
@@ -240,31 +241,31 @@ export default function IngredientDetail() {
 
                 <h2 className="text-xl sm:text-2xl font-bold text-slate-800">{item.name}</h2>
                 <p className="text-xs text-slate-500">
-                  Storage Location: <strong className="text-slate-700">{item.storage || "Refrigerator"}</strong>
+                  보관 장소: <strong className="text-slate-700">{item.storage || "냉장실"}</strong>
                 </p>
               </div>
             </div>
 
-            {/* Info Grid */}
+            {/* 정보 그리드 */}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
               <div>
-                <span className="text-slate-400 block mb-0.5">Quantity</span>
+                <span className="text-slate-400 block mb-0.5">수량</span>
                 <span className="text-base font-bold text-slate-800">
                   {item.quantity} <span className="text-xs font-normal text-slate-500">{item.unit}</span>
                 </span>
               </div>
 
               <div>
-                <span className="text-slate-400 block mb-0.5">Expiration Date</span>
+                <span className="text-slate-400 block mb-0.5">소비기한</span>
                 <span className="text-sm font-bold text-slate-800">
                   {formatDate(item.expiryDate)}
                 </span>
               </div>
 
               <div className="col-span-2 sm:col-span-1">
-                <span className="text-slate-400 block mb-0.5">Date Added</span>
+                <span className="text-slate-400 block mb-0.5">등록일</span>
                 <span className="text-xs text-slate-600">
-                  {formatDate(item.createdAt?.split("T")[0]) || "Recently"}
+                  {formatDate(item.createdAt?.split("T")[0]) || "최근"}
                 </span>
               </div>
             </div>
@@ -273,21 +274,21 @@ export default function IngredientDetail() {
               <div className="p-3 rounded-lg bg-emerald-50/50 border border-emerald-200/60 text-xs text-emerald-900 flex items-start gap-1.5">
                 <span className="material-symbols-outlined text-base text-light-primary">notes</span>
                 <div>
-                  <span className="font-bold block mb-0.5">Ingredient Memo:</span>
+                  <span className="font-bold block mb-0.5">식재료 메모:</span>
                   <span>{item.memo}</span>
                 </div>
               </div>
             )}
 
-            {/* Consume/Use Controller */}
+            {/* 사용량 조절 */}
             <div className="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
               <div>
                 <h4 className="font-bold text-slate-800 text-xs sm:text-sm flex items-center gap-1">
                   <span className="material-symbols-outlined text-light-primary text-base">soup_kitchen</span>
-                  Ingredient Usage and Quantity Adjustment
+                  식재료 사용 및 수량 차감
                 </h4>
                 <p className="text-[11px] text-slate-400">
-                  The quantity decreases by the amount used. When it reaches zero, the ingredient is automatically removed.
+                  사용한 만큼 수량이 줄어듭니다. 수량이 0이 되면 자동으로 삭제됩니다.
                 </p>
               </div>
 
@@ -320,7 +321,7 @@ export default function IngredientDetail() {
                   className="px-4 py-2 bg-light-primary text-white rounded-lg text-xs font-bold hover:opacity-95 shadow-xs cursor-pointer flex items-center gap-1"
                 >
                   <span className="material-symbols-outlined text-sm">check</span>
-                  <span>{useAmount}{item.unit} Use</span>
+                  <span>{useAmount}{item.unit} 사용</span>
                 </button>
               </div>
             </div>
