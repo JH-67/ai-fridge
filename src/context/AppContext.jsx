@@ -1,6 +1,7 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { INITIAL_INGREDIENTS } from '../data/constants';
 import { getExpiryStatus } from '../utils/dateUtils';
+import { findPendingNotifications, sendPendingNotifications, todayLocalStr } from '../utils/notificationUtils';
 
 const AppContext = createContext();
 
@@ -51,8 +52,14 @@ export function AppProvider({ children }) {
   // Track sent notifications to prevent repeated duplicates
   const [sentNotifications, setSentNotifications] = useState(() => {
     const saved = localStorage.getItem('fridgeon_sent_notifications');
-    return saved ? JSON.parse(saved) : {};
+    try {
+      return saved ? JSON.parse(saved) : {};
+    } catch (e) {
+      return {};
+    }
   });
+  // 확인이 연달아 실행돼도 같은 알림이 두 번 가지 않도록 최신 기록을 바로 참조
+  const sentNotificationsRef = useRef(sentNotifications);
 
   // Toast / in-app notification banner
   const [toastMessage, setToastMessage] = useState(null);
@@ -98,66 +105,113 @@ export function AppProvider({ children }) {
     localStorage.setItem(storageKey, JSON.stringify(ingredients));
   }, [ingredients, currentUser]);
 
-  // Check and fire notifications for expiring ingredients (3일 전, 1일 전, 당일, 초과)
-  const checkExpiryNotifications = useCallback(() => {
+  // ---------- 소비기한 알림 ----------
+  // 알림 클릭 시 해당 식재료 상세 화면으로 이동
+  const openIngredientFromNotification = useCallback((data = {}) => {
+    const { itemId, fridgeId } = data;
+    if (fridgeId && fridgeId !== currentUser && users.some(u => u.id === fridgeId)) {
+      setCurrentUser(fridgeId);
+    }
+    if (itemId) {
+      setSelectedIngredientId(itemId);
+      setCurrentTab('detail');
+    } else {
+      setCurrentTab('dashboard');
+    }
+  }, [currentUser, users]);
+
+  // 앱이 켜져 있는 동안 주기적으로 다시 확인하기 위한 신호 (30분마다, 화면으로 돌아올 때마다)
+  const [notifyTick, setNotifyTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setNotifyTick(t => t + 1);
+    const onVisible = () => { if (document.visibilityState === 'visible') bump(); };
+    const timer = setInterval(bump, 30 * 60 * 1000);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
+
+  // 소비기한 3일 이내, 1일 전, 당일, 기한 지남 → 식재료마다 단계별로 한 번씩 시스템 알림
+  const checkExpiryNotifications = useCallback(async () => {
     if (!notificationsEnabled) return;
     if (typeof window === 'undefined' || !('Notification' in window)) return;
     if (Notification.permission !== 'granted') return;
 
-    const todayStr = new Date().toISOString().split('T')[0];
-    const newSent = { ...sentNotifications };
-    let hasNewSent = false;
-
-    ingredients.forEach(item => {
-      const { days, status } = getExpiryStatus(item.expiryDate);
-      // We notify at: 3 days left (days === 3), 1 day left (days === 1), today (days === 0), and expired (days === -1)
-      let notifyType = null;
-      if (days === 3) notifyType = 'd_minus_3';
-      else if (days === 1) notifyType = 'd_minus_1';
-      else if (days === 0) notifyType = 'd_day';
-      else if (days === -1) notifyType = 'expired_today';
-
-      if (notifyType) {
-        const notifKey = `${item.id}_${notifyType}_${todayStr}`;
-        if (!newSent[notifKey]) {
-          newSent[notifKey] = true;
-          hasNewSent = true;
-
-          let title = `[냉장고ON] 소비기한 알림: ${item.name}`;
-          let body = '';
-          if (days === 3) body = `${item.name}의 소비기한이 3일 남았습니다. 요리에 활용해보세요!`;
-          else if (days === 1) body = `[긴급] ${item.name}의 소비기한이 내일까지입니다!`;
-          else if (days === 0) body = `[오늘 만료] ${item.name}의 소비기한이 오늘까지입니다!`;
-          else if (days === -1) body = `[기한 초과] ${item.name}의 소비기한이 지났습니다. 상태를 확인하세요.`;
-
-          try {
-            const notif = new Notification(title, {
-              body,
-              icon: item.imageUrl || '/icon.png',
-              tag: notifKey
-            });
-
-            notif.onclick = () => {
-              window.focus();
-              setSelectedIngredientId(item.id);
-              setCurrentTab('detail');
-            };
-          } catch (e) {
-            console.warn('System notification error:', e);
-          }
+    // 모든 냉장고를 확인합니다. (현재 냉장고는 화면의 최신 상태 사용)
+    const fridges = users.map(u => {
+      let items = [];
+      if (u.id === currentUser) {
+        items = ingredients;
+      } else {
+        try {
+          items = JSON.parse(localStorage.getItem(`fridgeon_items_${u.id}`) || '[]');
+        } catch (e) {
+          items = [];
         }
       }
+      return { fridgeId: u.id, fridgeName: users.length > 1 ? u.name : '', items };
     });
 
-    if (hasNewSent) {
-      setSentNotifications(newSent);
+    const { pending, nextHistory, changed } = findPendingNotifications(fridges, sentNotificationsRef.current);
+    if (changed) {
+      sentNotificationsRef.current = nextHistory;
+      setSentNotifications(nextHistory);
     }
-  }, [ingredients, notificationsEnabled, sentNotifications]);
+    await sendPendingNotifications(pending, openIngredientFromNotification);
+  }, [ingredients, users, currentUser, notificationsEnabled, openIngredientFromNotification]);
 
-  // Run notification check on mount and whenever ingredients change
+  // 앱을 열 때, 식재료가 바뀔 때, 주기적으로 확인
   useEffect(() => {
     checkExpiryNotifications();
-  }, [checkExpiryNotifications]);
+  }, [checkExpiryNotifications, notifyTick]);
+
+  // 서비스 워커 알림을 눌렀을 때 (sw.js가 보내는 메시지 / 앱이 닫혀 있었다면 주소의 ?item=)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const itemId = params.get('item');
+    if (itemId) {
+      openIngredientFromNotification({ itemId, fridgeId: params.get('fridge') || undefined });
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+
+    if (!('serviceWorker' in navigator)) return;
+    const onMessage = (event) => {
+      if (event.data?.type === 'OPEN_INGREDIENT') {
+        openIngredientFromNotification(event.data);
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 하루 한 번, 앱을 열면 화면 안에서 오늘 확인할 식재료를 알려줍니다. (알림 권한이 없어도 표시)
+  useEffect(() => {
+    const today = todayLocalStr();
+    const summaryKey = `${currentUser}_${today}`;
+    if (localStorage.getItem('fridgeon_last_daily_summary') === summaryKey) return;
+
+    let soon = 0;
+    let expired = 0;
+    ingredients.forEach(item => {
+      const { status } = getExpiryStatus(item.expiryDate);
+      if (status === 'expired') expired++;
+      else if (status === 'warning') soon++;
+    });
+    localStorage.setItem('fridgeon_last_daily_summary', summaryKey);
+    if (soon + expired === 0) return;
+
+    const parts = [];
+    if (soon > 0) parts.push(`임박 ${soon}가지`);
+    if (expired > 0) parts.push(`기한 지남 ${expired}가지`);
+    setToastMessage(`오늘 확인할 식재료: ${parts.join(' · ')}`);
+    const timer = setTimeout(() => setToastMessage(null), 5000);
+    return () => clearTimeout(timer);
+    // 냉장고를 바꿨을 때만 다시 확인 (식재료 수정할 때마다 뜨지 않도록)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser]);
 
   // Request browser notification permission
   const requestNotificationPermission = async () => {
@@ -168,7 +222,7 @@ export function AppProvider({ children }) {
     const permission = await Notification.requestPermission();
     if (permission === 'granted') {
       setNotificationsEnabled(true);
-      setToastMessage('브라우저 알림이 켜졌습니다. 소비기한 3일 전, 1일 전, 당일에 알림을 보내드립니다.');
+      setToastMessage('브라우저 알림이 켜졌습니다. 소비기한 3일 이내, 1일 전, 당일, 기한이 지났을 때 알려드립니다.');
       setTimeout(() => setToastMessage(null), 4000);
       return true;
     } else {

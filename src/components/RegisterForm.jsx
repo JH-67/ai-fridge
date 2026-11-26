@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { CATEGORIES, STORAGE_TYPES, UNITS } from '../data/constants';
+import { compressImage, THUMBNAIL_IMAGE } from '../utils/imageUtils';
 
 export default function RegisterForm() {
   const { addIngredient, setCurrentTab } = useApp();
@@ -18,16 +19,20 @@ export default function RegisterForm() {
   const [memo, setMemo] = useState('');
   const [imagePreview, setImagePreview] = useState('');
 
-  const handleImageFileChange = (e) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setImagePreview(reader.result);
-        setImageUrl(reader.result);
-      };
-      reader.readAsDataURL(file);
+  const handleImageFileChange = async (e) => {
+    const input = e.target;
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      // 큰 사진을 그대로 저장하면 브라우저 저장 공간이 부족해지므로 작게 줄여서 저장
+      const small = await compressImage(file, THUMBNAIL_IMAGE);
+      setImagePreview(small);
+      setImageUrl(small);
+    } catch (err) {
+      console.warn('사진 변환 오류:', err);
+      alert(err.message || '사진을 불러오지 못했습니다. 다른 사진으로 다시 시도해 주세요.');
     }
+    input.value = '';
   };
 
   const handleSubmit = (e) => {

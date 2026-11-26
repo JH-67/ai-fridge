@@ -1,12 +1,29 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { analyzeIngredientImage } from '../services/geminiService';
 import { CATEGORIES, STORAGE_TYPES, UNITS } from '../data/constants';
+import { compressImage, ANALYSIS_IMAGE, THUMBNAIL_IMAGE } from '../utils/imageUtils';
+import { normalizeScannedItem } from '../utils/scanUtils';
+
+const compactName = (s) => String(s || '').replace(/\s+/g, '');
 
 export default function AiScanner() {
-  const { addMultipleIngredients, setCurrentTab, apiKey } = useApp();
+  const { addMultipleIngredients, setCurrentTab, apiKey, ingredients, setToastMessage } = useApp();
+  const resultRef = useRef(null);
 
-  const [imagePreview, setImagePreview] = useState('');
+  // 이미 냉장고에 있는 식재료 이름 → 수량 (중복 등록 안내용)
+  const existingByName = useMemo(() => {
+    const map = {};
+    ingredients.forEach(i => {
+      const key = compactName(i.name);
+      if (!key) return;
+      map[key] = map[key] ? `${map[key]}, ${i.quantity}${i.unit}` : `${i.quantity}${i.unit}`;
+    });
+    return map;
+  }, [ingredients]);
+
+  const [imagePreview, setImagePreview] = useState(''); // AI 분석용 (줄인 사진)
+  const [thumbnail, setThumbnail] = useState(''); // 냉장고 목록에 저장할 작은 사진
   const [mimeType, setMimeType] = useState('image/jpeg');
   const [isLoading, setIsLoading] = useState(false);
   const [loadingMessage, setLoadingMessage] = useState('Gemini AI가 사진을 분석하고 있습니다...');
@@ -14,39 +31,47 @@ export default function AiScanner() {
   const [detectedItems, setDetectedItems] = useState([]);
   const [isAnalyzed, setIsAnalyzed] = useState(false);
 
-  // 파일 업로드
-  const handleFileChange = (e) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setErrorMessage('');
-      setMimeType(file.type || 'image/jpeg');
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setImagePreview(reader.result);
-        setIsAnalyzed(false);
-        setDetectedItems([]);
-      };
-      reader.readAsDataURL(file);
+  // 사진(파일 또는 Blob)을 작게 줄여서 분석용/썸네일용으로 준비
+  const preparePhoto = async (fileOrBlob) => {
+    setErrorMessage('');
+    setIsAnalyzed(false);
+    setDetectedItems([]);
+    try {
+      const [forAnalysis, forThumbnail] = await Promise.all([
+        compressImage(fileOrBlob, ANALYSIS_IMAGE),
+        compressImage(fileOrBlob, THUMBNAIL_IMAGE)
+      ]);
+      setImagePreview(forAnalysis);
+      setThumbnail(forThumbnail);
+      setMimeType('image/jpeg'); // 줄인 사진은 항상 JPEG
+    } catch (err) {
+      console.warn('사진 변환 오류:', err);
+      setImagePreview('');
+      setThumbnail('');
+      setErrorMessage(err.message || '사진을 불러오지 못했습니다. 다른 사진으로 다시 시도해 주세요.');
     }
+  };
+
+  // 파일 업로드
+  const handleFileChange = async (e) => {
+    const input = e.target;
+    const file = input.files?.[0];
+    if (!file) return;
+    await preparePhoto(file);
+    input.value = ''; // 같은 사진을 다시 선택해도 동작하도록 초기화
   };
 
   // 샘플 이미지 선택
   const handleSampleImage = async (url) => {
     setErrorMessage('');
-    setImagePreview(url);
-    setIsAnalyzed(false);
-    setDetectedItems([]);
     try {
       const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const blob = await res.blob();
-      setMimeType(blob.type || 'image/jpeg');
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setImagePreview(reader.result);
-      };
-      reader.readAsDataURL(blob);
+      await preparePhoto(blob);
     } catch (e) {
-      console.warn("샘플 이미지 변환 오류:", e);
+      console.warn('샘플 이미지 불러오기 오류:', e);
+      setErrorMessage('샘플 사진을 불러오지 못했습니다. 인터넷 연결을 확인하거나 직접 사진을 선택해 주세요.');
     }
   };
 
@@ -70,33 +95,20 @@ export default function AiScanner() {
         throw new Error("사진에서 인식 가능한 식재료를 찾지 못했습니다. 다른 사진으로 다시 시도해 보세요.");
       }
 
-      // 결과 포맷팅
-      const formatted = results.map(item => {
-        let validDate = "";
-        if (item.expiryDate && /^\d{4}-\d{2}-\d{2}$/.test(item.expiryDate)) {
-          validDate = item.expiryDate;
-        } else {
-          // 사진에서 소비기한을 인식하지 못한 경우 기본값 7일 후
-          const defaultTarget = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-          validDate = defaultTarget.toISOString().split('T')[0];
-        }
+      // 결과 정리: 이름·카테고리·보관 장소·단위·날짜 형식을 앱 형식으로 맞추고,
+      // 사진에서 기한을 못 읽었으면 종류별 기본 기간으로 추정 (큰 사진 대신 작은 썸네일만 저장)
+      const formatted = results
+        .filter(item => item && typeof item === 'object')
+        .map(item => normalizeScannedItem(item, thumbnail));
 
-        return {
-          name: item.name || '식재료',
-          category: CATEGORIES.includes(item.category) ? item.category : '채소류',
-          storage: STORAGE_TYPES.includes(item.storage) ? item.storage : '냉장실',
-          quantity: item.quantity || 1,
-          unit: UNITS.includes(item.unit) ? item.unit : '개',
-          expiryDate: validDate,
-          confidence: item.confidence || 90,
-          memo: item.memo || 'Gemini AI 자동 인식',
-          imageUrl: imagePreview,
-          selected: true
-        };
-      });
+      if (formatted.length === 0) {
+        throw new Error('사진에서 인식 가능한 식재료를 찾지 못했습니다. 다른 사진으로 다시 시도해 보세요.');
+      }
 
       setDetectedItems(formatted);
       setIsAnalyzed(true);
+      // 스마트폰에서는 결과가 아래에 있으므로 결과 위치로 이동
+      setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
     } catch (err) {
       console.error(err);
       setErrorMessage(
@@ -111,6 +123,8 @@ export default function AiScanner() {
     setDetectedItems(prev => {
       const next = [...prev];
       next[index] = { ...next[index], [field]: value };
+      // 사용자가 날짜를 직접 고치면 더 이상 '추정'이 아님
+      if (field === 'expiryDate') next[index].expiryEstimated = false;
       return next;
     });
   };
@@ -130,8 +144,19 @@ export default function AiScanner() {
       return;
     }
 
-    addMultipleIngredients(toRegister);
-    alert(`성공적으로 ${toRegister.length}가지 식재료를 냉장고에 등록했습니다.`);
+    // 화면용 값(selected)은 빼고 저장합니다. 추정 기한이면 메모에 표시를 남깁니다.
+    const cleaned = toRegister.map(({ selected, ...item }) => ({
+      ...item,
+      name: item.name.trim() || '이름 확인 필요',
+      quantity: Number(item.quantity) > 0 ? Number(item.quantity) : 1,
+      memo: item.expiryEstimated && !String(item.memo).includes('소비기한 추정')
+        ? `${item.memo} (소비기한 추정)`
+        : item.memo
+    }));
+
+    addMultipleIngredients(cleaned);
+    setToastMessage(`${cleaned.length}가지 식재료를 냉장고에 등록했어요.`);
+    setTimeout(() => setToastMessage(null), 3500);
     setCurrentTab('dashboard');
   };
 
@@ -168,6 +193,7 @@ export default function AiScanner() {
                 <button
                   onClick={() => {
                     setImagePreview('');
+                    setThumbnail('');
                     setIsAnalyzed(false);
                     setDetectedItems([]);
                   }}
@@ -187,14 +213,22 @@ export default function AiScanner() {
                   className="w-full h-full object-contain"
                 />
               ) : (
-                <div className="text-center p-4 space-y-2">
+                <div className="text-center p-4 space-y-2.5">
                   <span className="material-symbols-outlined text-4xl text-slate-300">add_a_photo</span>
                   <p className="text-xs font-semibold text-slate-600">사진을 선택하거나 촬영하세요</p>
-                  <label className="inline-flex items-center gap-1 px-3 py-1.5 bg-light-primary text-white text-xs font-bold rounded-lg hover:opacity-90 cursor-pointer shadow-xs">
-                    <span className="material-symbols-outlined text-sm">cloud_upload</span>
-                    <span>사진 선택</span>
-                    <input type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
-                  </label>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    {/* 스마트폰에서는 바로 카메라가 열립니다 */}
+                    <label className="inline-flex items-center gap-1 px-3.5 py-2.5 bg-light-primary text-white text-sm font-bold rounded-lg hover:opacity-90 cursor-pointer shadow-xs">
+                      <span className="material-symbols-outlined text-base">photo_camera</span>
+                      <span>카메라로 찍기</span>
+                      <input type="file" accept="image/*" capture="environment" onChange={handleFileChange} className="hidden" />
+                    </label>
+                    <label className="inline-flex items-center gap-1 px-3.5 py-2.5 bg-white border border-slate-300 text-slate-700 text-sm font-bold rounded-lg hover:bg-slate-50 cursor-pointer">
+                      <span className="material-symbols-outlined text-base">photo_library</span>
+                      <span>앨범에서 선택</span>
+                      <input type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
+                    </label>
+                  </div>
                 </div>
               )}
             </div>
@@ -226,7 +260,7 @@ export default function AiScanner() {
             {errorMessage && (
               <div className="mb-2 p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-start gap-1.5">
                 <span className="material-symbols-outlined text-sm text-error mt-0.5">error</span>
-                <span>{errorMessage}</span>
+                <span className="whitespace-pre-line">{errorMessage}</span>
               </div>
             )}
 
@@ -255,7 +289,7 @@ export default function AiScanner() {
         </div>
 
         {/* 오른쪽: 인식 결과 확인 및 수정 */}
-        <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col justify-between space-y-3">
+        <div ref={resultRef} className="scroll-mt-20 bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col justify-between space-y-3">
           <div className="space-y-3">
             <div className="flex items-center justify-between border-b pb-2">
               <h3 className="text-sm font-bold text-slate-800">
@@ -308,8 +342,14 @@ export default function AiScanner() {
                         type="text"
                         value={item.name}
                         onChange={(e) => handleItemFieldChange(index, 'name', e.target.value)}
-                        className="w-full px-2 py-1 border border-slate-200 rounded bg-white font-medium focus:border-light-primary"
+                        className="w-full px-2 py-1.5 border border-slate-200 rounded bg-white font-medium text-sm focus:border-light-primary"
                       />
+                      {existingByName[compactName(item.name)] && (
+                        <p className="mt-1 text-[11px] text-sky-700 flex items-center gap-1">
+                          <span className="material-symbols-outlined text-xs">info</span>
+                          이미 냉장고에 있어요 ({existingByName[compactName(item.name)]}). 중복이면 선택을 해제하세요.
+                        </p>
+                      )}
                     </div>
 
                     <div className="grid grid-cols-2 gap-2">
@@ -364,15 +404,28 @@ export default function AiScanner() {
                       </div>
 
                       <div>
-                        <label className="text-slate-400 block mb-0.5 font-medium">소비기한</label>
+                        <label className="text-slate-400 mb-0.5 font-medium flex items-center gap-1">
+                          소비기한
+                          {item.expiryEstimated && (
+                            <span className="px-1 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-bold whitespace-nowrap">
+                              추정
+                            </span>
+                          )}
+                        </label>
                         <input
                           type="date"
                           value={item.expiryDate}
                           onChange={(e) => handleItemFieldChange(index, 'expiryDate', e.target.value)}
-                          className="w-full px-2 py-1 border border-slate-200 rounded bg-white"
+                          className={`w-full px-2 py-1 border rounded bg-white ${item.expiryEstimated ? 'border-amber-300' : 'border-slate-200'}`}
                         />
                       </div>
                     </div>
+
+                    {item.expiryEstimated && (
+                      <p className="text-[11px] text-amber-700">
+                        사진에서 날짜를 읽지 못해 종류별 보통 보관 기간으로 넣었어요. 포장지의 날짜로 고쳐 주세요.
+                      </p>
+                    )}
 
                     {item.memo && (
                       <p className="text-[10px] text-slate-500 bg-white p-1 rounded border border-slate-100">

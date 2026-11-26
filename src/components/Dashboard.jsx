@@ -1,7 +1,10 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { getExpiryStatus, formatDate } from '../utils/dateUtils';
 import { CATEGORIES } from '../data/constants';
+
+// '지금 확인할 식재료'에서 처음에 보여줄 개수
+const URGENT_PREVIEW_COUNT = 5;
 
 export default function Dashboard() {
   const {
@@ -18,6 +21,8 @@ export default function Dashboard() {
   const [selectedCategory, setSelectedCategory] = useState('전체');
   const [sortBy, setSortBy] = useState('expiry'); // 'expiry' | 'name' | 'latest'
   const [filterMode, setFilterMode] = useState('all'); // 'all' | 'warning' | 'expired' | storage
+  const [showAllUrgent, setShowAllUrgent] = useState(false);
+  const listRef = useRef(null);
 
   const currentUserName = users.find(u => u.id === currentUser)?.name || '사용자';
 
@@ -40,6 +45,13 @@ export default function Dashboard() {
       return status === 'expired';
     });
   }, [ingredients]);
+
+  // 지금 확인할 식재료: 기한 지남 + 3일 이내 (기한이 빠른 순)
+  const urgentItems = useMemo(() => {
+    return [...expiredItems, ...expiringItems].sort((a, b) =>
+      (a.expiryDate || '9999-12-31').localeCompare(b.expiryDate || '9999-12-31')
+    );
+  }, [expiredItems, expiringItems]);
 
   // 3. 전체 검색·필터링·정렬된 목록
   const filteredIngredients = useMemo(() => {
@@ -93,34 +105,41 @@ export default function Dashboard() {
     consumeIngredient(id, 1);
   };
 
+  // 요약 카드를 누르면 필터를 바꾸고 아래 목록으로 이동
+  const handleStatClick = (mode) => {
+    const next = filterMode === mode && mode !== 'all' ? 'all' : mode;
+    setFilterMode(next);
+    setSelectedCategory('전체');
+    listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const visibleUrgentItems = showAllUrgent ? urgentItems : urgentItems.slice(0, URGENT_PREVIEW_COUNT);
+
   return (
-    <div className="space-y-5">
-      {/* 1. 상단 현재 냉장고 정보 & 빠른 이동 버튼 */}
-      <div className="bg-white rounded-xl border border-slate-200 px-4 py-3 sm:px-5 sm:py-3.5 flex flex-wrap items-center justify-between gap-3 shadow-xs">
-        <div className="flex items-center gap-2">
-          <span className="p-1.5 rounded-lg bg-mint-surface text-light-primary border border-sage-tint flex items-center justify-center">
+    <div className="space-y-4 sm:space-y-5">
+      {/* 1. 현재 냉장고 & 빠른 이동 버튼 */}
+      <div className="bg-white rounded-xl border border-slate-200 p-3 sm:px-5 sm:py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="p-1.5 rounded-lg bg-mint-surface text-light-primary border border-sage-tint flex items-center justify-center shrink-0">
             <span className="material-symbols-outlined text-xl">kitchen</span>
           </span>
-          <div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs text-slate-500 font-medium">현재 냉장고</span>
-              <h1 className="text-sm sm:text-base font-bold text-slate-800">{currentUserName}</h1>
-            </div>
-            <p className="text-[11px] text-slate-400">선택된 소비기한 임박 재료를 먼저 활용하세요</p>
+          <div className="min-w-0">
+            <p className="text-[11px] text-slate-500 font-medium">현재 냉장고</p>
+            <h1 className="text-base font-bold text-slate-800 truncate">{currentUserName}</h1>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2">
           <button
             onClick={() => setCurrentTab('register')}
-            className="px-3 py-1.5 bg-light-primary text-white rounded-lg text-xs font-bold hover:opacity-95 flex items-center gap-1 shadow-xs cursor-pointer"
+            className="px-3 py-2.5 sm:py-1.5 bg-light-primary text-white rounded-lg text-sm sm:text-xs font-bold hover:opacity-95 flex items-center justify-center gap-1 shadow-xs cursor-pointer whitespace-nowrap"
           >
             <span className="material-symbols-outlined text-base">add</span>
             <span>식재료 등록</span>
           </button>
           <button
             onClick={() => setCurrentTab('recipes')}
-            className="px-3 py-1.5 bg-emerald-50 text-light-primary border border-sage-tint rounded-lg text-xs font-bold hover:bg-sage-tint flex items-center gap-1 cursor-pointer"
+            className="px-3 py-2.5 sm:py-1.5 bg-emerald-50 text-light-primary border border-sage-tint rounded-lg text-sm sm:text-xs font-bold hover:bg-sage-tint flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
           >
             <span className="material-symbols-outlined text-base">auto_awesome</span>
             <span>AI 레시피 추천</span>
@@ -128,129 +147,132 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* 2. 요약 통계 카드 (전체 / 임박 / 초과) */}
-      <section className="grid grid-cols-3 gap-2.5 sm:gap-4">
-        {/* 전체 식재료 */}
-        <div
-          onClick={() => setFilterMode('all')}
-          className={`p-3.5 sm:p-4 rounded-xl bg-white border cursor-pointer transition-all ${
-            filterMode === 'all' ? 'border-light-primary ring-2 ring-light-primary/20 bg-mint-surface/20' : 'border-slate-200 hover:border-slate-300'
+      {/* 2. 요약 숫자 (전체 / 임박 / 기한 지남) — 누르면 아래 목록이 해당 항목만 보여줌 */}
+      <section className="grid grid-cols-3 gap-2 sm:gap-4">
+        <button
+          type="button"
+          onClick={() => handleStatClick('all')}
+          className={`text-left p-3 sm:p-4 rounded-xl bg-white border cursor-pointer transition-all ${
+            filterMode === 'all' ? 'border-light-primary ring-2 ring-light-primary/20' : 'border-slate-200 hover:border-slate-300'
           }`}
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">전체 식재료</span>
-            <span className="w-2 h-2 rounded-full bg-emerald-500 hidden sm:block"></span>
-          </div>
-          <div className="mt-1.5 flex items-baseline gap-1">
+          <span className="text-xs font-semibold text-slate-500 whitespace-nowrap">전체</span>
+          <div className="mt-1 flex items-baseline gap-0.5">
             <span className="text-2xl sm:text-3xl font-extrabold text-slate-800 tabular-nums">{stats.total}</span>
             <span className="text-xs text-slate-400">가지</span>
           </div>
-          <span className="text-[10px] sm:text-xs text-slate-400 mt-0.5 block truncate">
-            냉장실 {stats.storageCounts["냉장실"] || 0} · 냉동실 {stats.storageCounts["냉동실"] || 0}
+          <span className="text-[11px] text-slate-400 block truncate">
+            냉장 {stats.storageCounts['냉장실'] || 0} · 냉동 {stats.storageCounts['냉동실'] || 0}
           </span>
-        </div>
+        </button>
 
-        {/* 소비기한 임박 */}
-        <div
-          onClick={() => setFilterMode(filterMode === 'warning' ? 'all' : 'warning')}
-          className={`p-3.5 sm:p-4 rounded-xl bg-white border cursor-pointer transition-all ${
-            filterMode === 'warning' ? 'border-warning ring-2 ring-warning/20 bg-amber-50/30' : 'border-amber-200 hover:border-amber-300'
+        <button
+          type="button"
+          onClick={() => handleStatClick('warning')}
+          className={`text-left p-3 sm:p-4 rounded-xl bg-white border cursor-pointer transition-all ${
+            filterMode === 'warning' ? 'border-warning ring-2 ring-warning/20 bg-amber-50/40' : 'border-amber-200 hover:border-amber-300'
           }`}
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-amber-700">소비기한 임박 (3일 이내)</span>
-            <span className="w-2 h-2 rounded-full bg-warning animate-ping hidden sm:block"></span>
-          </div>
-          <div className="mt-1.5 flex items-baseline gap-1">
+          <span className="text-xs font-bold text-amber-700 whitespace-nowrap">임박</span>
+          <div className="mt-1 flex items-baseline gap-0.5">
             <span className="text-2xl sm:text-3xl font-extrabold text-warning tabular-nums">{stats.warning}</span>
             <span className="text-xs text-amber-600 font-semibold">가지</span>
           </div>
-          <span className="text-[10px] sm:text-xs text-amber-600/80 mt-0.5 block truncate">
-            먼저 사용하세요
-          </span>
-        </div>
+          <span className="text-[11px] text-amber-600/80 block truncate">3일 이내</span>
+        </button>
 
-        {/* 소비기한 초과 */}
-        <div
-          onClick={() => setFilterMode(filterMode === 'expired' ? 'all' : 'expired')}
-          className={`p-3.5 sm:p-4 rounded-xl bg-white border cursor-pointer transition-all ${
-            filterMode === 'expired' ? 'border-error ring-2 ring-error/20 bg-rose-50/30' : 'border-rose-200 hover:border-rose-300'
+        <button
+          type="button"
+          onClick={() => handleStatClick('expired')}
+          className={`text-left p-3 sm:p-4 rounded-xl bg-white border cursor-pointer transition-all ${
+            filterMode === 'expired' ? 'border-error ring-2 ring-error/20 bg-rose-50/40' : 'border-rose-200 hover:border-rose-300'
           }`}
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-rose-600">소비기한 초과</span>
-            <span className="w-2 h-2 rounded-full bg-error hidden sm:block"></span>
-          </div>
-          <div className="mt-1.5 flex items-baseline gap-1">
+          <span className="text-xs font-bold text-rose-600 whitespace-nowrap">기한 지남</span>
+          <div className="mt-1 flex items-baseline gap-0.5">
             <span className="text-2xl sm:text-3xl font-extrabold text-error tabular-nums">{stats.expired}</span>
             <span className="text-xs text-rose-500 font-semibold">가지</span>
           </div>
-          <span className="text-[10px] sm:text-xs text-rose-500/80 mt-0.5 block truncate">
-            상태 확인 후 처리하세요
-          </span>
-        </div>
+          <span className="text-[11px] text-rose-500/80 block truncate">확인 필요</span>
+        </button>
       </section>
 
-      {/* 소비기한 임박 식재료 배너 */}
-      {expiringItems.length > 0 && (
-        <section className="bg-amber-50/80 border border-amber-200 rounded-xl p-4 sm:p-5 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-warning text-xl">notifications_active</span>
-              <h2 className="text-sm sm:text-base font-bold text-amber-900">
-                3일 이내 소비기한 임박 ({expiringItems.length}가지)
+      {/* 3. 지금 확인할 식재료 (기한 지남 + 3일 이내) — 한눈에 보이는 세로 목록 */}
+      {urgentItems.length > 0 ? (
+        <section className={`rounded-xl border p-3 sm:p-5 space-y-2.5 ${
+          expiredItems.length > 0 ? 'bg-rose-50/60 border-rose-200' : 'bg-amber-50/80 border-amber-200'
+        }`}>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className={`material-symbols-outlined text-xl shrink-0 ${expiredItems.length > 0 ? 'text-error' : 'text-warning'}`}>
+                notifications_active
+              </span>
+              <h2 className="text-sm sm:text-base font-bold text-slate-800 truncate">
+                지금 확인할 식재료 <span className="text-slate-500 font-semibold">{urgentItems.length}</span>
               </h2>
             </div>
             <button
               onClick={() => setCurrentTab('recipes')}
-              className="text-xs font-bold text-amber-800 bg-white border border-amber-300 px-2.5 py-1 rounded-lg hover:bg-amber-100 flex items-center gap-1 cursor-pointer"
+              className="shrink-0 text-xs font-bold text-amber-800 bg-white border border-amber-300 px-2.5 py-1.5 rounded-lg hover:bg-amber-100 flex items-center gap-1 cursor-pointer whitespace-nowrap"
             >
               <span className="material-symbols-outlined text-sm">auto_awesome</span>
-              <span>AI 레시피</span>
+              <span>이걸로 요리</span>
             </button>
           </div>
 
-          <p className="text-xs text-amber-800">
-            해당 식재료를 우선적으로 소비하여 음식물 낭비를 줄여보세요.
-          </p>
-
-          {/* 임박 식재료 가로 목록 */}
-          <div className="flex items-center gap-2.5 overflow-x-auto pb-1 pt-1">
-            {expiringItems.map(item => {
+          <ul className="space-y-1.5">
+            {visibleUrgentItems.map(item => {
               const { label, badgeClass } = getExpiryStatus(item.expiryDate);
               return (
-                <div
-                  key={item.id}
-                  onClick={() => handleCardClick(item.id)}
-                  className="bg-white border border-amber-200 hover:border-amber-400 p-2.5 rounded-lg shrink-0 w-44 shadow-xs cursor-pointer flex items-center gap-2.5 transition-all"
-                >
-                  <div className="w-11 h-11 rounded-md bg-slate-50 border border-slate-100 flex items-center justify-center overflow-hidden shrink-0">
-                    {item.imageUrl ? (
-                      <img
-                        src={item.imageUrl}
-                        alt={item.name}
-                        className="w-full h-full object-contain p-0.5"
-                      />
-                    ) : (
-                      <span className="material-symbols-outlined text-xl text-amber-600">restaurant</span>
-                    )}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <span className={`inline-block px-1.5 py-0.2 text-[10px] rounded-full font-bold mb-0.5 ${badgeClass}`}>
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    onClick={() => handleCardClick(item.id)}
+                    className="w-full text-left bg-white border border-slate-200 hover:border-slate-300 p-2 rounded-lg flex items-center gap-2.5 cursor-pointer transition-all"
+                  >
+                    <div className="w-10 h-10 rounded-md bg-slate-50 border border-slate-100 flex items-center justify-center overflow-hidden shrink-0">
+                      {item.imageUrl ? (
+                        <img src={item.imageUrl} alt={item.name} className="w-full h-full object-contain p-0.5" />
+                      ) : (
+                        <span className="material-symbols-outlined text-xl text-slate-400">restaurant</span>
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-bold text-slate-800 text-sm truncate">{item.name}</p>
+                      <p className="text-[11px] text-slate-500 truncate">
+                        {item.quantity}{item.unit} · {item.storage || '냉장실'} · {formatDate(item.expiryDate)}
+                      </p>
+                    </div>
+                    <span className={`shrink-0 whitespace-nowrap px-2 py-0.5 text-[11px] rounded-full ${badgeClass}`}>
                       {label}
                     </span>
-                    <h4 className="font-bold text-slate-800 text-xs truncate">{item.name}</h4>
-                    <span className="text-[10px] text-slate-400">{item.quantity}{item.unit} 남음</span>
-                  </div>
-                </div>
+                  </button>
+                </li>
               );
             })}
-          </div>
+          </ul>
+
+          {urgentItems.length > URGENT_PREVIEW_COUNT && (
+            <button
+              type="button"
+              onClick={() => setShowAllUrgent(v => !v)}
+              className="w-full py-2 text-xs font-bold text-slate-600 bg-white/70 border border-slate-200 rounded-lg hover:bg-white cursor-pointer"
+            >
+              {showAllUrgent ? '접기' : `${urgentItems.length - URGENT_PREVIEW_COUNT}가지 더 보기`}
+            </button>
+          )}
         </section>
+      ) : (
+        ingredients.length > 0 && (
+          <section className="rounded-xl border border-emerald-200 bg-mint-surface p-3 sm:p-4 flex items-center gap-2">
+            <span className="material-symbols-outlined text-light-primary text-xl">check_circle</span>
+            <p className="text-sm font-semibold text-emerald-800">소비기한이 임박한 식재료가 없어요.</p>
+          </section>
+        )
       )}
 
       {/* 4. 전체 보관 식재료 및 필터 */}
-      <section className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
+      <section ref={listRef} className="scroll-mt-20 bg-white rounded-xl border border-slate-200 p-3 sm:p-5 shadow-xs space-y-3 sm:space-y-4">
         {/* 검색 & 정렬 바 */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -410,7 +432,7 @@ export default function Dashboard() {
                         <h4 className="font-bold text-slate-800 text-sm group-hover:text-light-primary transition-colors truncate">
                           {item.name}
                         </h4>
-                        <span className={`inline-flex px-1.5 py-0.2 text-[10px] rounded-full shrink-0 font-bold ${badgeClass}`}>
+                        <span className={`inline-flex px-1.5 py-0.5 text-[10px] rounded-full shrink-0 font-bold ${badgeClass}`}>
                           {label}
                         </span>
                       </div>
@@ -437,7 +459,7 @@ export default function Dashboard() {
                     </span>
                     <button
                       onClick={(e) => handleQuickUse(e, item.id)}
-                      className="inline-flex items-center gap-0.5 px-2 py-0.8 rounded bg-slate-100 hover:bg-emerald-100 hover:text-emerald-800 text-[11px] font-semibold text-slate-700 transition-colors"
+                      className="inline-flex items-center gap-0.5 px-2 py-1 rounded bg-slate-100 hover:bg-emerald-100 hover:text-emerald-800 text-[11px] font-semibold text-slate-700 transition-colors"
                       title="1개 사용 (수량 차감)"
                     >
                       <span className="material-symbols-outlined text-xs">remove_circle_outline</span>

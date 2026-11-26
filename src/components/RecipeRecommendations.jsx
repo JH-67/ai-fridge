@@ -1,12 +1,87 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { generateRecipesWithAI } from '../services/geminiService';
 import { getExpiryStatus } from '../utils/dateUtils';
 
-export default function RecipeRecommendations() {
-  const { ingredients, apiKey, consumeIngredient } = useApp();
+// 냉장고별 마지막 추천 결과 저장 키 (다른 화면에 다녀와도 레시피가 사라지지 않도록)
+const recipeStorageKey = (userId) => `fridgeon_recipes_${userId}`;
 
-  const [recipes, setRecipes] = useState([]);
+// AI 응답에서 배열이어야 할 값을 안전하게 문자열 배열로 바꿉니다.
+function toList(value) {
+  if (Array.isArray(value)) {
+    return value
+      .map(v => (typeof v === 'string' ? v : v?.name || v?.text || ''))
+      .map(v => String(v).trim())
+      .filter(Boolean);
+  }
+  if (typeof value === 'string' && value.trim()) return [value.trim()];
+  return [];
+}
+
+// AI가 일부 항목을 빠뜨려도 화면이 깨지지 않도록 기본값을 채웁니다.
+function normalizeRecipe(r) {
+  return {
+    title: r?.title || '추천 레시피',
+    description: r?.description || '',
+    time: r?.time || '',
+    difficulty: r?.difficulty || '',
+    category: r?.category || '',
+    usedIngredients: toList(r?.usedIngredients),
+    missingIngredients: toList(r?.missingIngredients),
+    steps: toList(r?.steps),
+    tip: typeof r?.tip === 'string' ? r.tip : ''
+  };
+}
+
+function loadSavedRecipes(userId) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(recipeStorageKey(userId)) || 'null');
+    if (saved && Array.isArray(saved.recipes)) {
+      return { recipes: saved.recipes.map(normalizeRecipe), generatedAt: saved.generatedAt || '' };
+    }
+  } catch (e) {
+    // 저장된 값이 깨져 있으면 무시
+  }
+  return { recipes: [], generatedAt: '' };
+}
+
+const compact = (s) => String(s || '').replace(/\s+/g, '');
+
+/**
+ * 레시피 재료 이름과 냉장고 식재료를 짝지어 줍니다.
+ * 1) 이름이 똑같은 식재료 우선  2) 없으면 한쪽 이름이 다른 쪽을 포함하는 경우 (2글자 이상)
+ * 같은 이름이 여러 개면 소비기한이 빠른 것을 먼저 사용합니다.
+ */
+function matchIngredients(usedNames, ingredients) {
+  const pool = [...ingredients].sort((a, b) =>
+    (a.expiryDate || '9999-12-31').localeCompare(b.expiryDate || '9999-12-31')
+  );
+  const usedIds = new Set();
+  const matches = [];
+
+  usedNames.forEach(usedName => {
+    const n = compact(usedName);
+    if (!n) return;
+    const available = pool.filter(i => !usedIds.has(i.id));
+    const match =
+      available.find(i => compact(i.name) === n) ||
+      available.find(i => {
+        const m = compact(i.name);
+        return m.length >= 2 && n.length >= 2 && (m.includes(n) || n.includes(m));
+      });
+    if (match) {
+      usedIds.add(match.id);
+      matches.push(match);
+    }
+  });
+  return matches;
+}
+
+export default function RecipeRecommendations() {
+  const { ingredients, apiKey, consumeIngredient, currentUser, setToastMessage } = useApp();
+
+  const [recipes, setRecipes] = useState(() => loadSavedRecipes(currentUser).recipes);
+  const [generatedAt, setGeneratedAt] = useState(() => loadSavedRecipes(currentUser).generatedAt);
   const [isLoading, setIsLoading] = useState(false);
   const [loadingMessage, setLoadingMessage] = useState('레시피 생성 중...');
   const [errorMessage, setErrorMessage] = useState('');
@@ -16,6 +91,13 @@ export default function RecipeRecommendations() {
     const { status, days } = getExpiryStatus(i.expiryDate);
     return status === 'warning' || (days >= 0 && days <= 3);
   });
+
+  // 냉장고를 바꾸면 그 냉장고의 저장된 추천을 불러옵니다.
+  useEffect(() => {
+    const saved = loadSavedRecipes(currentUser);
+    setRecipes(saved.recipes);
+    setGeneratedAt(saved.generatedAt);
+  }, [currentUser]);
 
   // AI 레시피 추천 생성
   const handleGenerateRecipes = async () => {
@@ -32,7 +114,20 @@ export default function RecipeRecommendations() {
       const generated = await generateRecipesWithAI(ingredients, apiKey, (msg) => {
         setLoadingMessage(msg);
       });
-      setRecipes(generated);
+      const cleanRecipes = (Array.isArray(generated) ? generated : [])
+        .filter(r => r && typeof r === 'object')
+        .map(normalizeRecipe);
+      if (cleanRecipes.length === 0) {
+        throw new Error('AI가 레시피를 만들지 못했습니다. 잠시 후 다시 시도해 주세요.');
+      }
+      const now = new Date().toISOString();
+      setRecipes(cleanRecipes);
+      setGeneratedAt(now);
+      try {
+        localStorage.setItem(recipeStorageKey(currentUser), JSON.stringify({ recipes: cleanRecipes, generatedAt: now }));
+      } catch (e) {
+        console.warn('레시피 저장 실패 (저장 공간 부족):', e);
+      }
     } catch (err) {
       console.error(err);
       setErrorMessage(
@@ -45,22 +140,21 @@ export default function RecipeRecommendations() {
 
   // 요리 시작 시 재료 자동 차감
   const handleCookRecipe = (recipe) => {
-    if (!window.confirm(`'${recipe.title}' 요리를 시작하시겠습니까?\n사용하는 식재료(${recipe.usedIngredients.join(', ')})의 수량이 냉장고에서 자동으로 차감됩니다.`)) {
+    const matches = matchIngredients(recipe.usedIngredients, ingredients);
+
+    if (matches.length === 0) {
+      alert('이 레시피의 재료와 일치하는 식재료를 냉장고에서 찾지 못했습니다.\n필요하면 홈 화면에서 직접 수량을 조절해 주세요.');
       return;
     }
 
-    let deductedCount = 0;
-    recipe.usedIngredients.forEach(usedName => {
-      const match = ingredients.find(i =>
-        i.name.includes(usedName) || usedName.includes(i.name)
-      );
-      if (match) {
-        consumeIngredient(match.id, 1);
-        deductedCount++;
-      }
-    });
+    const list = matches.map(m => `· ${m.name} (${m.quantity}${m.unit} → ${Math.max(0, Number(m.quantity) - 1)}${m.unit})`).join('\n');
+    if (!window.confirm(`'${recipe.title}' 요리를 시작할까요?\n아래 식재료의 수량이 1씩 줄어듭니다.\n(0이 되면 목록에서 사라집니다)\n\n${list}`)) {
+      return;
+    }
 
-    alert(`요리 완료! 냉장고 식재료 ${deductedCount}가지의 수량이 1씩 자동 차감되었습니다.`);
+    matches.forEach(m => consumeIngredient(m.id, 1));
+    setToastMessage(`요리 완료! 식재료 ${matches.length}가지의 수량을 1씩 줄였어요.`);
+    setTimeout(() => setToastMessage(null), 3500);
   };
 
   return (
@@ -84,7 +178,7 @@ export default function RecipeRecommendations() {
         <button
           onClick={handleGenerateRecipes}
           disabled={isLoading}
-          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 shadow-xs transition-all cursor-pointer ${
+          className={`w-full sm:w-auto shrink-0 px-4 py-3 sm:py-2 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 shadow-xs transition-all cursor-pointer ${
             isLoading
               ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
               : 'bg-light-primary text-white hover:opacity-95'
@@ -98,7 +192,7 @@ export default function RecipeRecommendations() {
           ) : (
             <>
               <span className="material-symbols-outlined text-base">psychology</span>
-              <span>새로운 AI 레시피 추천받기</span>
+              <span>{recipes.length > 0 ? '다른 레시피 다시 추천받기' : '새로운 AI 레시피 추천받기'}</span>
             </>
           )}
         </button>
@@ -128,8 +222,15 @@ export default function RecipeRecommendations() {
       {errorMessage && (
         <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-start gap-1.5">
           <span className="material-symbols-outlined text-sm text-error mt-0.5">error</span>
-          <span>{errorMessage}</span>
+          <span className="whitespace-pre-line">{errorMessage}</span>
         </div>
+      )}
+
+      {recipes.length > 0 && generatedAt && (
+        <p className="text-[11px] text-slate-400 px-1">
+          마지막 추천: {new Date(generatedAt).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+          {' '}· 냉장고 재료가 바뀌었다면 다시 추천받아 보세요.
+        </p>
       )}
 
       {/* 레시피가 없을 때 초기 화면 */}
@@ -160,14 +261,18 @@ export default function RecipeRecommendations() {
                   {recipe.category || '추천 레시피'}
                 </span>
                 <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
-                  <span className="flex items-center gap-0.5">
-                    <span className="material-symbols-outlined text-xs">schedule</span>
-                    {recipe.time}
-                  </span>
-                  <span className="flex items-center gap-0.5">
-                    <span className="material-symbols-outlined text-xs">signal_cellular_alt</span>
-                    {recipe.difficulty}
-                  </span>
+                  {recipe.time && (
+                    <span className="flex items-center gap-0.5 whitespace-nowrap">
+                      <span className="material-symbols-outlined text-xs">schedule</span>
+                      {recipe.time}
+                    </span>
+                  )}
+                  {recipe.difficulty && (
+                    <span className="flex items-center gap-0.5 whitespace-nowrap">
+                      <span className="material-symbols-outlined text-xs">signal_cellular_alt</span>
+                      {recipe.difficulty}
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -210,7 +315,7 @@ export default function RecipeRecommendations() {
               {/* 조리 순서 */}
               <div className="pt-2 border-t space-y-1 text-xs">
                 <span className="font-bold text-slate-700 block">조리 순서:</span>
-                <ol className="space-y-1 text-slate-600 list-decimal list-inside pl-0.5 text-[11px]">
+                <ol className="space-y-1.5 text-slate-600 list-decimal pl-4 text-xs">
                   {recipe.steps?.map((step, idx) => (
                     <li key={idx} className="leading-relaxed">{step}</li>
                   ))}
@@ -226,14 +331,14 @@ export default function RecipeRecommendations() {
             </div>
 
             {/* 요리 시작 버튼 */}
-            <div className="pt-3 border-t flex items-center justify-between">
-              <span className="text-[10px] text-slate-400">사용 재료 자동 차감</span>
+            <div className="pt-3 border-t flex items-center justify-between gap-2">
+              <span className="text-[11px] text-slate-400">누르면 사용 재료가 1씩 줄어요</span>
               <button
                 onClick={() => handleCookRecipe(recipe)}
-                className="px-3 py-1.5 bg-light-primary text-white rounded-lg text-xs font-bold hover:opacity-90 flex items-center gap-1 shadow-xs cursor-pointer"
+                className="shrink-0 px-3 py-2 bg-light-primary text-white rounded-lg text-xs sm:text-sm font-bold hover:opacity-90 flex items-center gap-1 shadow-xs cursor-pointer whitespace-nowrap"
               >
                 <span className="material-symbols-outlined text-sm">skillet</span>
-                <span>이 레시피 요리하기 (재료 차감)</span>
+                <span>이 요리 만들기</span>
               </button>
             </div>
           </div>

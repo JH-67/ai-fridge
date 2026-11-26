@@ -51,7 +51,7 @@ export default function Header() {
               <span className="material-symbols-outlined text-xl sm:text-2xl">kitchen</span>
             </div>
             <div>
-              <span className="font-extrabold text-lg sm:text-xl tracking-tight text-light-primary">
+              <span className="font-extrabold text-lg sm:text-xl tracking-tight text-light-primary whitespace-nowrap">
                 냉장고 <span className="text-emerald-500">ON</span>
               </span>
             </div>
@@ -125,7 +125,7 @@ export default function Header() {
           {/* 알림 토글 버튼 */}
           <button
             onClick={toggleNotifications}
-            className={`p-1.5 sm:px-2.5 sm:py-1 rounded-lg text-xs font-semibold border flex items-center gap-1 transition-all cursor-pointer ${
+            className={`w-10 h-10 sm:w-auto sm:h-auto sm:px-2.5 sm:py-1.5 rounded-lg text-xs font-semibold border flex items-center justify-center gap-1 transition-all cursor-pointer shrink-0 ${
               notificationsEnabled
                 ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
                 : 'bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-200'
@@ -146,17 +146,17 @@ export default function Header() {
               setTempApiKey(apiKey);
               setShowKeyModal(true);
             }}
-            className="p-1.5 sm:px-2.5 sm:py-1 rounded-lg text-xs font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 flex items-center gap-1 transition-all cursor-pointer"
+            className="w-10 h-10 sm:w-auto sm:h-auto sm:px-2.5 sm:py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 flex items-center justify-center gap-1 transition-all cursor-pointer shrink-0"
             title="Gemini API 키 설정"
           >
             <span className="material-symbols-outlined text-base text-light-primary">key</span>
             <span className="hidden lg:inline">{apiKey ? 'API 연결됨' : 'API 설정'}</span>
           </button>
 
-          {/* 빠른 등록 버튼 */}
+          {/* 빠른 등록 버튼 (스마트폰에서는 하단 메뉴의 '등록'을 사용) */}
           <button
             onClick={() => setCurrentTab('register')}
-            className="inline-flex items-center gap-1 px-3 py-1.5 bg-light-primary text-white hover:opacity-95 active:scale-95 rounded-lg text-xs sm:text-sm font-semibold shadow-xs transition-all cursor-pointer"
+            className="hidden sm:inline-flex whitespace-nowrap items-center gap-1 px-3 py-1.5 bg-light-primary text-white hover:opacity-95 active:scale-95 rounded-lg text-xs sm:text-sm font-semibold shadow-xs transition-all cursor-pointer"
           >
             <span className="material-symbols-outlined text-base">add</span>
             <span>식재료 추가</span>
@@ -165,7 +165,7 @@ export default function Header() {
           {/* 모바일 냉장고 전환 */}
           <button
             onClick={() => setShowUserModal(true)}
-            className="sm:hidden p-1.5 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 cursor-pointer"
+            className="sm:hidden w-10 h-10 flex items-center justify-center rounded-lg bg-slate-100 border border-slate-200 text-slate-700 cursor-pointer shrink-0"
             title="냉장고 변경"
           >
             <span className="material-symbols-outlined text-base">kitchen</span>

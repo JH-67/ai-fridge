@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fridgeon-v1';
+const CACHE_NAME = 'fridgeon-v2';
 
 // Static resources to cache on install
 const PRECACHE_ASSETS = [
@@ -97,4 +97,30 @@ self.addEventListener('fetch', (event) => {
       return cachedResponse || fetchPromise;
     })
   );
+});
+
+// Notification Click: 알림을 누르면 앱을 열고 해당 식재료 상세 화면으로 이동
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const data = event.notification.data || {};
+
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+
+    // 이미 열려 있는 앱 화면이 있으면 그 화면으로 이동
+    for (const client of windows) {
+      if (new URL(client.url).origin === self.location.origin && 'focus' in client) {
+        await client.focus();
+        client.postMessage({ type: 'OPEN_INGREDIENT', itemId: data.itemId, fridgeId: data.fridgeId });
+        return;
+      }
+    }
+
+    // 앱이 닫혀 있으면 새로 열기 (주소에 식재료 정보를 붙여서 전달)
+    const params = new URLSearchParams();
+    if (data.itemId) params.set('item', data.itemId);
+    if (data.fridgeId) params.set('fridge', data.fridgeId);
+    const query = params.toString();
+    await self.clients.openWindow(query ? `/?${query}` : '/');
+  })());
 });
