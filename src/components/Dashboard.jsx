@@ -14,7 +14,8 @@ export default function Dashboard() {
     setSelectedIngredientId,
     toggleFavorite,
     deleteIngredients,
-    categories
+    categories,
+    notifySettings
   } = useApp();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -33,17 +34,17 @@ export default function Dashboard() {
   const listRef = useRef(null);
 
 
-  // 1. 소비기한 임박 식재료 (3일 이내)
+  // 1. 소비기한 임박 식재료 (마이페이지에서 정한 기준 일수 이내)
   const expiringItems = useMemo(() => {
     return ingredients.filter(item => {
       const { status, days } = getExpiryStatus(item.expiryDate);
-      return status === 'warning' || (days >= 0 && days <= 3);
+      return status === 'warning';
     }).sort((a, b) => {
       const dateA = new Date(a.expiryDate || '9999-12-31').getTime();
       const dateB = new Date(b.expiryDate || '9999-12-31').getTime();
       return dateA - dateB;
     });
-  }, [ingredients]);
+  }, [ingredients, notifySettings.warningDays]);
 
   // 2. 소비기한 초과 식재료
   const expiredItems = useMemo(() => {
@@ -53,7 +54,7 @@ export default function Dashboard() {
     });
   }, [ingredients]);
 
-  // 지금 확인할 식재료: 기한 지남 + 3일 이내 (기한이 빠른 순)
+  // 지금 확인할 식재료: 기한 지남 + 임박 (기한이 빠른 순)
   const urgentItems = useMemo(() => {
     return [...expiredItems, ...expiringItems].sort((a, b) =>
       (a.expiryDate || '9999-12-31').localeCompare(b.expiryDate || '9999-12-31')
@@ -77,7 +78,7 @@ export default function Dashboard() {
       // 상태 조건 필터
       if (filterMode === 'warning') {
         const { status, days } = getExpiryStatus(item.expiryDate);
-        return status === 'warning' || (days >= 0 && days <= 3);
+        return status === 'warning';
       }
       if (filterMode === 'expired') {
         const { status } = getExpiryStatus(item.expiryDate);
@@ -103,7 +104,7 @@ export default function Dashboard() {
       }
       return 0;
     });
-  }, [ingredients, searchQuery, selectedCategory, filterMode, sortBy]);
+  }, [ingredients, searchQuery, selectedCategory, filterMode, sortBy, notifySettings.warningDays]);
 
   const favoriteCount = useMemo(() => ingredients.filter(i => i.favorite).length, [ingredients]);
 
@@ -204,7 +205,7 @@ export default function Dashboard() {
             <span className="text-2xl sm:text-3xl font-extrabold text-warning tabular-nums">{stats.warning}</span>
             <span className="text-xs text-amber-600 font-semibold">가지</span>
           </div>
-          <span className="text-[11px] text-amber-600/80 block truncate">3일 이내</span>
+          <span className="text-[11px] text-amber-600/80 block truncate">{notifySettings.warningDays}일 이내</span>
         </button>
 
         <button
@@ -223,7 +224,7 @@ export default function Dashboard() {
         </button>
       </section>
 
-      {/* 3. 지금 확인할 식재료 (기한 지남 + 3일 이내) — 한눈에 보이는 세로 목록 */}
+      {/* 3. 지금 확인할 식재료 (기한 지남 + 임박) — 한눈에 보이는 세로 목록 */}
       {urgentItems.length > 0 ? (
         <section className={`rounded-xl border p-3 sm:p-5 space-y-2.5 ${
           expiredItems.length > 0 ? 'bg-rose-50/60 border-rose-200' : 'bg-amber-50/80 border-amber-200'

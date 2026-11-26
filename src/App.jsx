@@ -45,7 +45,7 @@ function RegisterModeTabs({ currentTab, setCurrentTab }) {
 }
 
 export default function App() {
-  const { currentTab, setCurrentTab, toastMessage } = useApp();
+  const { currentTab, setCurrentTab, toastMessage, selectedIngredientId } = useApp();
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
   const [installPrompt, setInstallPrompt] = useState(null);
   const [isInstalled, setIsInstalled] = useState(false);
@@ -148,7 +148,8 @@ export default function App() {
         {currentTab === 'scanner' && <AiScanner />}
         {currentTab === 'barcode' && <BarcodeScanner />}
         {currentTab === 'recipes' && <RecipeRecommendations />}
-        {currentTab === 'detail' && <IngredientDetail />}
+        {/* key: 다른 식재료로 바뀌면 상세 화면을 새로 그려서 이전 식재료의 수정 값이 남지 않게 */}
+        {currentTab === 'detail' && <IngredientDetail key={selectedIngredientId} />}
         {currentTab === 'mypage' && <MyPage />}
         {REGISTER_TABS.includes(currentTab) && <RegisterDraftList />}
       </main>

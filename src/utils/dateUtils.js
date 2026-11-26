@@ -4,6 +4,8 @@
  * = 0: D-Day ("오늘 만료")
  * < 0: D+N (e.g., -1 -> "D+1 초과")
  */
+import { getWarningDays } from './notifySettings';
+
 export function getExpiryStatus(expiryDateStr) {
   if (!expiryDateStr) return { days: 999, status: 'safe', label: '미입력', badgeClass: 'bg-slate-100 text-slate-600' };
 
@@ -31,14 +33,14 @@ export function getExpiryStatus(expiryDateStr) {
       label: 'D-Day 오늘 만료',
       badgeClass: 'bg-amber-100 text-warning border border-amber-300 font-bold'
     };
-  } else if (diffDays <= 3) {
+  } else if (diffDays <= getWarningDays()) {
     return {
       days: diffDays,
       status: 'warning',
       label: `D-${diffDays} 임박`,
       badgeClass: 'bg-amber-100 text-warning border border-amber-300 font-bold'
     };
-  } else if (diffDays <= 7) {
+  } else if (diffDays <= Math.max(7, getWarningDays())) {
     return {
       days: diffDays,
       status: 'safe',

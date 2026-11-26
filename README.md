@@ -1,8 +1,38 @@
 # 냉장고ON (FridgeON) — 스마트 AI 냉장고 식재료 관리 웹앱
 
-Google Gemini 3.8 Flash AI 및 Netlify Serverless Functions 기반의 반응형 스마트 식재료 관리 및 AI 레시피 추천 웹 애플리케이션입니다.
+React + Vite 웹앱(PWA)이며, Netlify에 배포하고 Gemini AI(Netlify Functions 경유)와 Firebase(로그인·동기화)를 사용합니다.
 
 ---
+
+## ✅ 현재 기능 요약 (2026-11 업데이트)
+
+| 화면 | 기능 |
+|---|---|
+| **홈** | 냉장고 전환(상단), 전체/임박/기한 지남 요약, '지금 확인할 식재료', 즐겨찾기, 여러 개 선택 삭제, 수량 조절(g↔kg, ml↔L 단위 변환 차감) |
+| **상품 등록** | 사진(AI 인식) · 바코드(카메라/사진/번호) · 직접 입력, 등록 대기 목록(연속 등록·수정·중복 합치기) |
+| **레시피** | 재료 골라서 / 임박 재료로 추천, 재료별 필요량, 실제 냉장고 기준 보유·부족·기본 양념 구분, 상세 화면, 필요량만큼 차감 |
+| **마이페이지** | 계정(Google·이메일 로그인, 닉네임), 가족 공유(초대 코드), 냉장고 관리(이름·삭제·기본), 카테고리 관리, 알림 설정(임박 기준 일수 등), Gemini 키 |
+
+### 환경 변수 (Netlify > Project configuration > Environment variables)
+
+| 이름 | 용도 | 필수 |
+|---|---|---|
+| `GEMINI_API_KEY` | Gemini AI (서버 함수 전용, 브라우저에 노출 안 됨) | ✅ |
+| `VITE_FIREBASE_API_KEY` 외 5개 | Firebase 로그인·동기화 (공개 식별자) — [FIREBASE_SETUP.md](FIREBASE_SETUP.md) 참고 | 로그인 기능에 필요 |
+| `FOODSAFETY_API_KEY` | 바코드 국내 상품 정보(식품안전나라) | 선택 |
+| `SECRETS_SCAN_SMART_DETECTION_OMIT_VALUES` | Firebase 웹 키를 Netlify 비밀값 검사에서 제외 | 권장 |
+
+- `VITE_`로 시작하는 값은 빌드할 때 앱에 들어가므로, 바꾸면 **다시 배포**해야 합니다.
+- Firestore 보안 규칙은 [firestore.rules](firestore.rules)를 Firebase 콘솔에 게시합니다.
+
+### 알려진 한계
+- 앱을 완전히 닫아 둔 동안에는 소비기한 알림이 오지 않습니다. (푸시 서버 미설정)
+- 아이폰은 '홈 화면에 추가'로 설치한 앱에서만 알림을 받을 수 있습니다.
+- 바코드 상품 정보는 Open Food Facts 기준이며 국내 상품 일부는 영어 이름이거나 없을 수 있습니다.
+
+---
+
+> 아래는 이전 버전의 상세 설명입니다.
 
 ## 🌟 주요 기능 및 PWA 지원 내역
 

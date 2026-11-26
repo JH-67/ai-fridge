@@ -92,7 +92,17 @@ export default function IngredientDetail() {
           </button>
           {!isEditing && (
             <button
-              onClick={() => setIsEditing(true)}
+              onClick={() => {
+                // 수량 조절 창 등으로 바뀐 '지금 값'으로 수정 칸을 채움 (예전 값으로 덮어쓰지 않도록)
+                setName(item.name || '');
+                setCategory(item.category || '채소류');
+                setStorage(item.storage || '냉장실');
+                setQuantity(item.quantity || 1);
+                setUnit(item.unit || '개');
+                setExpiryDate(item.expiryDate || '');
+                setMemo(item.memo || '');
+                setIsEditing(true);
+              }}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-semibold cursor-pointer"
             >
               <span className="material-symbols-outlined text-sm">edit</span>

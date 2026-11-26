@@ -1,13 +1,14 @@
 /**
  * 소비기한 알림 도구 (냉장고ON)
  *
- * - 알림 단계: 3일 이내(D-3, D-2) → 내일(D-1) → 오늘(D-Day) → 기한 지남
+ * - 알림 단계: 임박(설정한 기준 일수 이내) → 내일(D-1) → 오늘(D-Day) → 기한 지남
  * - 식재료마다 "단계별로 한 번씩만" 알림을 보냅니다.
  *   (며칠 앱을 안 열었다가 열어도, 지나간 단계 알림이 쌓여서 한꺼번에 오지 않고 현재 단계만 한 번 옵니다.)
  * - 안드로이드 크롬은 new Notification()을 막아 두었기 때문에
  *   서비스 워커(sw.js)의 showNotification()으로 알림을 띄웁니다.
  */
 import { getExpiryStatus } from './dateUtils';
+import { getWarningDays } from './notifySettings';
 
 // 한 번에 새 알림이 이보다 많으면 하나로 묶어서 보냅니다.
 const MAX_SEPARATE_NOTIFICATIONS = 3;
@@ -30,7 +31,7 @@ export function getNotifyStage(days) {
   if (days < 0) return 'expired';
   if (days === 0) return 'd_day';
   if (days === 1) return 'd_minus_1';
-  if (days <= 3) return 'd_minus_3';
+  if (days <= getWarningDays()) return 'd_minus_3'; // 이름은 예전 기록과 맞추기 위해 유지
   return null;
 }
 
@@ -46,9 +47,10 @@ export function buildNotifyText(item, days) {
  * 아직 알리지 않은 식재료 목록을 찾습니다.
  * @param {{fridgeId: string, fridgeName: string, items: any[]}[]} fridges
  * @param {Record<string, any>} sentHistory - 기존 fridgeon_sent_notifications 값
+ * @param {(stage: string) => boolean} [allowStage] - 알림을 보낼 단계인지 (설정에서 끈 종류는 건너뜀)
  * @returns {{pending: any[], nextHistory: Record<string,string>, changed: boolean}}
  */
-export function findPendingNotifications(fridges, sentHistory) {
+export function findPendingNotifications(fridges, sentHistory, allowStage = () => true) {
   const today = todayLocalStr();
   const nextHistory = pruneHistory(sentHistory || {});
   let changed = Object.keys(nextHistory).length !== Object.keys(sentHistory || {}).length;
@@ -58,7 +60,7 @@ export function findPendingNotifications(fridges, sentHistory) {
     (items || []).forEach(item => {
       const { days } = getExpiryStatus(item.expiryDate);
       const stage = getNotifyStage(days);
-      if (!stage) return;
+      if (!stage || !allowStage(stage)) return;
 
       // 소비기한을 수정하면 키가 달라져서 새로 알림을 받을 수 있습니다.
       const key = `${fridgeId}_${item.id}_${stage}_${item.expiryDate}`;
@@ -70,7 +72,7 @@ export function findPendingNotifications(fridges, sentHistory) {
     });
   });
 
-  // 기한이 지난 것 → 오늘 → 내일 → 3일 이내 순서
+  // 기한이 지난 것 → 오늘 → 내일 → 임박 순서
   pending.sort((a, b) => a.days - b.days);
   return { pending, nextHistory, changed };
 }

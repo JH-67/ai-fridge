@@ -29,7 +29,7 @@ const MODE_LABEL = { selected: '고른 재료', expiring: '임박 재료' };
 export default function RecipeRecommendations() {
   const {
     ingredients, apiKey, currentUser, users,
-    updateIngredient, deleteIngredients, setToastMessage, setCurrentTab
+    updateIngredient, deleteIngredients, setToastMessage, setCurrentTab, notifySettings
   } = useApp();
 
   // 홈의 '이걸로 요리' 버튼으로 들어오면 임박 재료 탭으로 시작
@@ -65,7 +65,11 @@ export default function RecipeRecommendations() {
     () => [...ingredients].sort((a, b) => (a.expiryDate || '9999').localeCompare(b.expiryDate || '9999')),
     [ingredients]
   );
-  const expiringItems = useMemo(() => sorted.filter(i => getExpiryStatus(i.expiryDate).status === 'warning'), [sorted]);
+  const expiringItems = useMemo(
+    () => sorted.filter(i => getExpiryStatus(i.expiryDate).status === 'warning'),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sorted, notifySettings.warningDays]
+  );
   const expiredItems = useMemo(() => sorted.filter(i => getExpiryStatus(i.expiryDate).status === 'expired'), [sorted]);
 
   // 임박 탭으로 바꾸면 임박 재료를 미리 골라 둠 (기한 지난 재료는 상태 확인 후 직접 선택)

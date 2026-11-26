@@ -3,6 +3,7 @@ import { INITIAL_INGREDIENTS, CATEGORIES } from '../data/constants';
 import { getExpiryStatus } from '../utils/dateUtils';
 import { findPendingNotifications, sendPendingNotifications, todayLocalStr } from '../utils/notificationUtils';
 import { useAccountSync, newFridgeId } from './useAccountSync';
+import { loadNotifySettings, saveNotifySettings, setWarningDays } from '../utils/notifySettings';
 
 const AppContext = createContext();
 
@@ -82,6 +83,17 @@ export function AppProvider({ children }) {
   useEffect(() => {
     localStorage.setItem('fridgeon_custom_categories', JSON.stringify(customCategories));
   }, [customCategories]);
+
+  // 알림 설정 (임박 기준 일수, 알림 종류, 하루 요약, 냉장고 범위)
+  const [notifySettings, setNotifySettings] = useState(loadNotifySettings);
+  const updateNotifySettings = (changes) => {
+    setNotifySettings(prev => {
+      const next = { ...prev, ...changes };
+      saveNotifySettings(next);
+      setWarningDays(next.warningDays);
+      return next;
+    });
+  };
 
   // Toast / in-app notification banner
   const [toastMessage, setToastMessage] = useState(null);
@@ -195,7 +207,7 @@ export function AppProvider({ children }) {
     };
   }, []);
 
-  // 소비기한 3일 이내, 1일 전, 당일, 기한 지남 → 식재료마다 단계별로 한 번씩 시스템 알림
+  // 임박(설정한 일수 이내), 1일 전, 당일, 기한 지남 → 식재료마다 단계별로 한 번씩 시스템 알림
   const checkExpiryNotifications = useCallback(async () => {
     if (!notificationsEnabled) return;
     if (typeof window === 'undefined' || !('Notification' in window)) return;
@@ -214,15 +226,19 @@ export function AppProvider({ children }) {
         }
       }
       return { fridgeId: u.id, fridgeName: users.length > 1 ? u.name : '', items };
-    });
+    }).filter(f => notifySettings.allFridges || f.fridgeId === currentUser);
 
-    const { pending, nextHistory, changed } = findPendingNotifications(fridges, sentNotificationsRef.current);
+    const { pending, nextHistory, changed } = findPendingNotifications(
+      fridges,
+      sentNotificationsRef.current,
+      (stage) => (stage === 'expired' ? notifySettings.notifyExpired : notifySettings.notifySoon)
+    );
     if (changed) {
       sentNotificationsRef.current = nextHistory;
       setSentNotifications(nextHistory);
     }
     await sendPendingNotifications(pending, openIngredientFromNotification);
-  }, [ingredients, users, currentUser, notificationsEnabled, openIngredientFromNotification]);
+  }, [ingredients, users, currentUser, notificationsEnabled, openIngredientFromNotification, notifySettings]);
 
   // 앱을 열 때, 식재료가 바뀔 때, 주기적으로 확인
   useEffect(() => {
@@ -253,6 +269,7 @@ export function AppProvider({ children }) {
   useEffect(() => {
     const today = todayLocalStr();
     const summaryKey = `${currentUser}_${today}`;
+    if (!notifySettings.dailySummary) return;
     if (localStorage.getItem('fridgeon_last_daily_summary') === summaryKey) return;
 
     let soon = 0;
@@ -284,7 +301,7 @@ export function AppProvider({ children }) {
     const permission = await Notification.requestPermission();
     if (permission === 'granted') {
       setNotificationsEnabled(true);
-      setToastMessage('브라우저 알림이 켜졌습니다. 소비기한 3일 이내, 1일 전, 당일, 기한이 지났을 때 알려드립니다.');
+      setToastMessage(`브라우저 알림이 켜졌어요. 소비기한 ${notifySettings.warningDays}일 이내, 하루 전, 당일, 기한이 지났을 때 알려드려요.`);
       setTimeout(() => setToastMessage(null), 4000);
       return true;
     } else {
@@ -295,7 +312,9 @@ export function AppProvider({ children }) {
   };
 
   const toggleNotifications = async () => {
-    if (notificationsEnabled) {
+    // 켜져 있어도 브라우저에서 권한이 막혔다면 다시 허용을 요청
+    const granted = typeof Notification !== 'undefined' && Notification.permission === 'granted';
+    if (notificationsEnabled && granted) {
       setNotificationsEnabled(false);
       setToastMessage('브라우저 알림이 꺼졌습니다.');
       setTimeout(() => setToastMessage(null), 3000);
@@ -552,7 +571,7 @@ export function AppProvider({ children }) {
     });
 
     return { total, warning, expired, safe, storageCounts };
-  }, [ingredients]);
+  }, [ingredients, notifySettings.warningDays]);
 
   const value = {
     currentUser,
@@ -598,6 +617,9 @@ export function AppProvider({ children }) {
     setSelectedIngredientId,
     notificationsEnabled,
     toggleNotifications,
+    notifySettings,
+    updateNotifySettings,
+    openIngredientFromNotification,
     toastMessage,
     setToastMessage
   };
