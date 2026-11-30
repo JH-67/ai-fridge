@@ -2,6 +2,8 @@ import React from 'react';
 import { useApp } from '../context/AppContext';
 import { WARNING_DAY_OPTIONS } from '../utils/notifySettings';
 import { showSystemNotification } from '../utils/notificationUtils';
+import { getLocalPush } from '../services/pushClient';
+import PushSettings from './PushSettings';
 
 function Switch({ checked, onChange, disabled, label }) {
   return (
@@ -64,12 +66,14 @@ const PERMISSION_TEXT = {
 export default function NotificationSettings() {
   const {
     notificationsEnabled, toggleNotifications, notifySettings, updateNotifySettings,
-    openIngredientFromNotification, setToastMessage
+    openIngredientFromNotification, setToastMessage, account
   } = useApp();
 
   const support = getDeviceSupport();
   const permission = support.ok ? Notification.permission : 'unsupported';
   const s = notifySettings;
+  // 이 기기에서 서버 푸시가 켜져 있는지 (켜고 끌 때 화면이 다시 그려지며 반영됨)
+  const pushOn = Boolean(account.user?.uid && getLocalPush(account.user.uid));
 
   const sendTest = async () => {
     const ok = await showSystemNotification(
@@ -154,12 +158,21 @@ export default function NotificationSettings() {
         </Row>
       </div>
 
+      {/* 앱이 닫혀 있어도: 매일 오전 9시 서버 푸시 */}
+      <PushSettings />
+
       {/* 할 수 있는 것과 없는 것 (사실대로) */}
       <div className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1.5 leading-relaxed">
         <p className="font-bold text-slate-700">알림이 오는 때</p>
-        <p>✅ 앱을 열 때, 앱을 켜 둔 동안(30분마다), 다른 앱에서 돌아올 때 확인해서 알려드려요.</p>
-        <p>⚠️ <strong>앱을 완전히 닫아 둔 동안에는 알림이 오지 않아요.</strong> 닫혀 있을 때도 받으려면 Firebase 클라우드 메시징(푸시 서버)과 매일 자동으로 확인하는 서버 기능을 추가로 설정해야 해요. 아직 설정되어 있지 않아요.</p>
-        <p>설정은 이 기기에만 저장돼요. 다른 기기에서도 알림을 받으려면 그 기기에서 따로 켜 주세요.</p>
+        {pushOn ? (
+          <p>✅ 이 기기는 <strong>매일 오전 9시 서버 푸시</strong>로 알려드려요. 앱이 닫혀 있어도 와요.</p>
+        ) : (
+          <>
+            <p>✅ 앱을 열 때, 앱을 켜 둔 동안(30분마다), 다른 앱에서 돌아올 때 확인해서 알려드려요.</p>
+            <p>⚠️ 앱을 완전히 닫아 둔 동안에는 오지 않아요. 닫혀 있을 때도 받으려면 위의 <strong>"앱이 닫혀 있어도 알림 받기"</strong>를 켜 주세요. (로그인과 관리자 설정이 필요해요)</p>
+          </>
+        )}
+        <p>설정은 기기마다 따로 저장돼요. 다른 기기에서도 알림을 받으려면 그 기기에서 따로 켜 주세요.</p>
       </div>
     </div>
   );

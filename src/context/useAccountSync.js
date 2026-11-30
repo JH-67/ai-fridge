@@ -15,6 +15,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { isFirebaseConfigured } from '../services/firebase';
 import * as api from '../services/accountSync';
 import { toSnapshotMap, diffItems, stableStringify } from '../utils/syncUtils';
+import { disablePush } from '../services/pushClient';
 
 const MIRROR_FLAG = 'fridgeon_account_uid';          // 지금 localStorage가 어느 계정의 사본인지
 const OFFLINE_BACKUP = 'fridgeon_offline_backup';    // 로그인 전 이 기기 데이터
@@ -307,7 +308,11 @@ export function useAccountSync(ctx) {
       return api.signUpWithEmail(email, pw);
     },
     sendPasswordReset: (email) => api.sendPasswordReset(email),
-    signOut: () => api.signOutUser(),
+    signOut: async () => {
+      // 로그아웃한 기기로 계정 알림이 계속 가지 않도록 이 기기의 푸시를 먼저 끔
+      if (uidRef.current) await disablePush(uidRef.current).catch(() => {});
+      return api.signOutUser();
+    },
     updateNickname: async (nickname) => {
       const n = String(nickname || '').trim();
       if (!n) throw new Error('닉네임을 입력해 주세요.');

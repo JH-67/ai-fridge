@@ -19,6 +19,11 @@ service cloud.firestore {
       allow read, write: if signedIn() && request.auth.uid == uid;
     }
 
+    // 내 기기 푸시 등록 정보: 나만 읽고 쓰기 (서버는 관리자 권한으로 읽음)
+    match /users/{uid}/pushTokens/{tokenId} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
     match /fridges/{fridgeId} {
       // 함께 쓰는 사람(members)만 읽기
       allow read: if signedIn() && request.auth.uid in resource.data.members;

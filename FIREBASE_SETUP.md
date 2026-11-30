@@ -91,6 +91,48 @@ VITE_FIREBASE_MESSAGING_SENDER_ID=...
 
 ---
 
+## 7단계. 앱이 닫혀 있어도 알림 받기 (매일 오전 9시 푸시)
+
+로그인한 사용자가 **마이페이지 > 소비기한 알림 > 앱이 닫혀 있어도 알림 받기**를 켜면,
+매일 오전 9시(한국 시간)에 Netlify 서버 함수가 냉장고를 확인해서 푸시 알림을 보냅니다.
+키 2가지를 만들어 Netlify에 넣어야 해요.
+
+### (1) 웹 푸시 키 (공개값)
+1. Firebase 콘솔 > **톱니바퀴 > 프로젝트 설정** > **클라우드 메시징**(Cloud Messaging) 탭
+2. 아래쪽 **웹 구성**(Web configuration) > **웹 푸시 인증서** > **키 쌍 생성**(Generate key pair)
+3. 생긴 긴 키(키 쌍)를 복사해서 Netlify 환경 변수에 추가:
+   - 이름: `VITE_FIREBASE_VAPID_KEY` / 값: 복사한 키 / **Contains secret values 체크 안 함**
+   - 내 컴퓨터에서 쓰려면 `.env`에도 같은 줄 추가
+
+### (2) 서비스 계정 키 (비밀값 — 절대 공개 금지)
+1. Firebase 콘솔 > **프로젝트 설정** > **서비스 계정**(Service accounts) 탭
+2. **새 비공개 키 생성**(Generate new private key) → JSON 파일이 다운로드됩니다.
+   > ⚠️ 이 파일은 계정 전체를 다룰 수 있는 열쇠예요. **GitHub, 채팅, 메신저에 절대 올리지 마세요.**
+3. 파일을 메모장으로 열어 두 값을 Netlify 환경 변수에 넣습니다. 둘 다 **Contains secret values 체크 ✅**
+   - `FIREBASE_CLIENT_EMAIL` ← `"client_email"` 의 값 (예: `firebase-adminsdk-xxxx@fridgeon-aca1f.iam.gserviceaccount.com`)
+   - `FIREBASE_PRIVATE_KEY` ← `"private_key"` 의 값 전체
+     (`-----BEGIN PRIVATE KEY-----` 부터 `-----END PRIVATE KEY-----\n` 까지, 앞뒤 따옴표 `"` 는 빼고)
+4. 다 넣었으면 다운로드한 JSON 파일은 지우거나 안전한 곳에 보관하세요.
+
+### (3) 보안 규칙 다시 게시
+`firestore.rules`에 기기 등록 정보(`pushTokens`) 규칙이 추가되었어요.
+Firestore > **규칙** 탭에 파일 내용을 다시 붙여 넣고 **게시**하세요.
+
+### (4) 다시 배포하고 확인
+1. Netlify에서 다시 배포 (코드를 새로 올리면 자동)
+2. 배포된 사이트에서 로그인 → 마이페이지 → **앱이 닫혀 있어도 알림 받기** 켜기
+3. **서버 푸시 시험** → 휴대폰/PC에 "[냉장고ON] 서버 푸시 시험" 알림이 오면 성공
+4. Netlify > **Functions** 화면에 `push-reminders`가 **Scheduled**로 보이면 매일 9시에 자동 실행돼요.
+
+| 화면에 나오는 말 | 해결 방법 |
+|---|---|
+| 서버 푸시 설정이 아직 안 됐어요 | (2)의 `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` 확인 후 다시 배포 |
+| 아직 설정되지 않았어요 (7단계) | (1)의 `VITE_FIREBASE_VAPID_KEY` 추가 후 다시 배포 |
+| 알림 권한이 허용되지 않았어요 | 브라우저/휴대폰 설정에서 이 사이트 알림 허용 |
+| 이 브라우저는 푸시를 지원하지 않아요 | 아이폰은 사파리 "홈 화면에 추가"로 설치한 앱에서 켜기 |
+
+---
+
 ## 자주 생기는 문제
 
 | 화면에 나오는 말 | 해결 방법 |

@@ -6,6 +6,8 @@
 # 함수가 src/shared 의 공용 파일을 함께 묶어 배포하도록 esbuild 사용
 [functions]
   node_bundler = "esbuild"
+  # 서버 푸시용 Firebase Admin은 묶지 않고 그대로 함께 배포 (묶으면 동작하지 않는 부분이 있음)
+  external_node_modules = ["firebase-admin"]
 
 # Cache Service Worker for 0 seconds to ensure prompt updates
 [[headers]]

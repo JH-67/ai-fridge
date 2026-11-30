@@ -133,3 +133,25 @@ self.addEventListener('notificationclick', (event) => {
     await self.clients.openWindow(query ? `/?${query}` : '/');
   })());
 });
+
+// Push: 서버(Firebase 클라우드 메시징)가 보낸 푸시를 받아 알림으로 보여주기 (앱이 닫혀 있어도 동작)
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch (e) {
+    payload = { data: { body: event.data ? event.data.text() : '' } };
+  }
+  const d = payload.data || {};
+  const n = payload.notification || {};
+  event.waitUntil(
+    self.registration.showNotification(d.title || n.title || '[냉장고ON] 소비기한 알림', {
+      body: d.body || n.body || '확인할 식재료가 있어요.',
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
+      tag: d.tag || 'fridgeon-push',
+      lang: 'ko',
+      data: { itemId: d.itemId, fridgeId: d.fridgeId }
+    })
+  );
+});

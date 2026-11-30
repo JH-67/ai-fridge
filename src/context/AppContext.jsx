@@ -4,6 +4,7 @@ import { getExpiryStatus } from '../utils/dateUtils';
 import { findPendingNotifications, sendPendingNotifications, todayLocalStr } from '../utils/notificationUtils';
 import { useAccountSync, newFridgeId } from './useAccountSync';
 import { loadNotifySettings, saveNotifySettings, setWarningDays } from '../utils/notifySettings';
+import { isPushOnThisDevice } from '../services/pushClient';
 
 const AppContext = createContext();
 
@@ -212,6 +213,8 @@ export function AppProvider({ children }) {
     if (!notificationsEnabled) return;
     if (typeof window === 'undefined' || !('Notification' in window)) return;
     if (Notification.permission !== 'granted') return;
+    // 이 기기에서 서버 푸시(매일 9시)를 켰다면 앱이 따로 보내지 않음 (같은 알림 두 번 방지)
+    if (isPushOnThisDevice()) return;
 
     // 모든 냉장고를 확인합니다. (현재 냉장고는 화면의 최신 상태 사용)
     const fridges = users.map(u => {
