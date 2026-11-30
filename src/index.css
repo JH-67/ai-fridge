@@ -32,3 +32,17 @@ body {
   direction: ltr;
   vertical-align: middle;
 }
+
+/* Netlify "Powered by Netlify" 표시(오른쪽 아래)가 버튼을 가리지 않도록 그 높이만큼 비켜 줌
+   --nl-badge-offset 값은 src/utils/useNetlifyBadgeOffset.js 가 정함 (표시가 없으면 0) */
+:root {
+  --nl-badge-offset: 0px;
+}
+@media (max-width: 767px) {
+  .app-main { padding-bottom: calc(6rem + var(--nl-badge-offset)); }
+  .app-footer { margin-bottom: calc(4.5rem + var(--nl-badge-offset)); }
+  .app-bottom-nav { padding-bottom: calc(max(0.5rem, env(safe-area-inset-bottom)) + var(--nl-badge-offset)); }
+}
+@media (max-width: 639px) {
+  .sheet-safe-bottom { padding-bottom: calc(max(1rem, env(safe-area-inset-bottom)) + var(--nl-badge-offset)); }
+}

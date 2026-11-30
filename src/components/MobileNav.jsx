@@ -7,7 +7,7 @@ export default function MobileNav() {
   const { currentTab, setCurrentTab } = useApp();
 
   return (
-    <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex items-center justify-around shadow-lg">
+    <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] app-bottom-nav flex items-center justify-around shadow-lg">
       {NAV_ITEMS.map(item => {
         const isActive = item.activeFor.includes(currentTab);
         return (

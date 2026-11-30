@@ -10,6 +10,7 @@ import IngredientDetail from './components/IngredientDetail';
 import MyPage from './components/MyPage';
 import FridgeSwitcher from './components/FridgeSwitcher';
 import RegisterDraftList from './components/RegisterDraftList';
+import { useNetlifyBadgeOffset } from './utils/useNetlifyBadgeOffset';
 import BarcodeScanner from './components/BarcodeScanner';
 
 // '상품 등록' 메뉴 안의 등록 방법 선택 (사진 AI 인식 / 바코드 / 직접 입력)
@@ -46,6 +47,8 @@ function RegisterModeTabs({ currentTab, setCurrentTab }) {
 
 export default function App() {
   const { currentTab, setCurrentTab, toastMessage, selectedIngredientId } = useApp();
+  // Netlify 표시가 아래쪽 메뉴를 가리지 않게 비켜 주기
+  useNetlifyBadgeOffset();
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
   const [installPrompt, setInstallPrompt] = useState(null);
   const [isInstalled, setIsInstalled] = useState(false);
@@ -139,7 +142,7 @@ export default function App() {
       <Header />
 
       {/* Main Content View Switcher */}
-      <main className="flex-1 max-w-6xl w-full mx-auto p-3 sm:p-5 lg:p-6 pb-24 md:pb-8">
+      <main className="app-main flex-1 max-w-6xl w-full mx-auto p-3 sm:p-5 lg:p-6 pb-24 md:pb-8">
         {REGISTER_TABS.includes(currentTab) && (
           <RegisterModeTabs currentTab={currentTab} setCurrentTab={setCurrentTab} />
         )}
@@ -158,7 +161,7 @@ export default function App() {
       <FridgeSwitcher />
 
       {/* Footer */}
-      <footer className="border-t border-slate-200 bg-white/60 py-4 text-center text-[11px] text-slate-400 mb-16 md:mb-0">
+      <footer className="app-footer border-t border-slate-200 bg-white/60 py-4 text-center text-[11px] text-slate-400 mb-16 md:mb-0">
         <p>© 2026 AI 냉장고 (FridgeON) — 스마트 AI 냉장고 식재료 관리 PWA</p>
         <p className="mt-0.5">Gemini AI & Netlify Serverless PWA</p>
       </footer>

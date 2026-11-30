@@ -34,7 +34,7 @@ export default function FridgeSwitcher() {
       }}
     >
       <div
-        className="bg-white w-full sm:max-w-sm rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 shadow-2xl space-y-3.5 max-h-[85dvh] flex flex-col border border-slate-200 pb-[max(1rem,env(safe-area-inset-bottom))]"
+        className="bg-white w-full sm:max-w-sm rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 shadow-2xl space-y-3.5 max-h-[85dvh] flex flex-col border border-slate-200 pb-[max(1rem,env(safe-area-inset-bottom))] sheet-safe-bottom"
         role="dialog"
         aria-modal="true"
         aria-label="냉장고 선택"

@@ -86,7 +86,7 @@ export default function QuantitySheet({ item, onClose }) {
         role="dialog"
         aria-modal="true"
         aria-label={`${item.name} 수량 조절`}
-        className="bg-white w-full sm:max-w-sm rounded-t-2xl sm:rounded-2xl p-4 space-y-4 shadow-2xl pb-[max(1rem,env(safe-area-inset-bottom))]"
+        className="bg-white w-full sm:max-w-sm rounded-t-2xl sm:rounded-2xl p-4 space-y-4 shadow-2xl pb-[max(1rem,env(safe-area-inset-bottom))] sheet-safe-bottom"
       >
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
