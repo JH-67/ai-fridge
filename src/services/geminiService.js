@@ -262,13 +262,12 @@ const titleKey = (t) => String(t || '').replace(/\s+/g, '').toLowerCase();
 export async function generateManyRecipes(ingredients, userApiKey = '', onRetryStatus = null, options = {}) {
   const avoid = Array.isArray(options.avoid) ? options.avoid : [];
   const styles = options.more ? MORE_STYLES : RECIPE_STYLES;
-  const results = await Promise.allSettled(styles.map(style =>
-    generateRecipesWithAI(ingredients, userApiKey, onRetryStatus, { ...options, count: PER_REQUEST, style, avoid })
-  ));
+  const ask = (style, avoidList) =>
+    generateRecipesWithAI(ingredients, userApiKey, onRetryStatus, { ...options, count: PER_REQUEST, style, avoid: avoidList });
 
   const seen = new Set(avoid.map(titleKey));
   const recipes = [];
-  results.forEach(r => {
+  const collect = (results) => results.forEach(r => {
     if (r.status !== 'fulfilled' || !Array.isArray(r.value)) return;
     r.value.forEach(recipe => {
       const key = titleKey(recipe?.title);
@@ -277,6 +276,22 @@ export async function generateManyRecipes(ingredients, userApiKey = '', onRetryS
       recipes.push(recipe);
     });
   });
+
+  const results = await Promise.allSettled(styles.map(style => ask(style, avoid)));
+  collect(results);
+
+  // 일부 요청이 혼잡(503)·한도(429) 등으로 실패해 결과가 적으면, 잠깐 쉬었다가 실패한 것만 한 번 더
+  const failedStyles = styles.filter((_, i) => results[i].status === 'rejected');
+  const enough = options.more ? 3 : 5;
+  if (failedStyles.length && recipes.length < enough) {
+    onRetryStatus && onRetryStatus('레시피를 조금 더 모으는 중...');
+    await delay(1500);
+    const already = [...avoid, ...recipes.map(r => r.title)];
+    for (const style of failedStyles) {
+      // 한도에 또 걸리지 않도록 하나씩 차례로
+      collect(await Promise.allSettled([ask(style, already)]));
+    }
+  }
 
   if (recipes.length === 0) {
     const failed = results.find(r => r.status === 'rejected');
