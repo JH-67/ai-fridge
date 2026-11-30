@@ -4,6 +4,7 @@ import { STORAGE_TYPES, UNITS } from '../data/constants';
 import CategoryOptions from './CategoryOptions';
 import { formatDate } from '../utils/dateUtils';
 import { addQty, canConvert } from '../utils/quantityUtils';
+import FoodThumb from './FoodThumb';
 
 const compactName = (s) => String(s || '').replace(/\s+/g, '').toLowerCase();
 
@@ -99,15 +100,7 @@ export default function RegisterDraftList() {
           return (
             <li key={d.draftId} className="rounded-lg border border-slate-200 p-2.5 space-y-2">
               <div className="flex items-center gap-2.5">
-                <div className="w-11 h-11 rounded-md bg-slate-50 border border-slate-100 flex items-center justify-center overflow-hidden shrink-0">
-                  {d.imageUrl ? (
-                    <img src={d.imageUrl} alt={d.name} className="w-full h-full object-contain" />
-                  ) : (
-                    <span className="material-symbols-outlined text-xl text-slate-300">
-                      {d.barcode ? 'barcode' : 'restaurant'}
-                    </span>
-                  )}
-                </div>
+                <FoodThumb item={d} size="sm" />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-bold text-slate-800 truncate">{d.name}</p>
                   <p className="text-xs text-slate-500 truncate">

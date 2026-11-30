@@ -4,6 +4,8 @@ import { getExpiryStatus, formatDate } from '../utils/dateUtils';
 import { STORAGE_TYPES, UNITS } from '../data/constants';
 import CategoryOptions from './CategoryOptions';
 import QuantitySheet from './QuantitySheet';
+import FoodThumb from './FoodThumb';
+import IconPicker from './IconPicker';
 
 export default function IngredientDetail() {
   const {
@@ -20,6 +22,7 @@ export default function IngredientDetail() {
 
   const [isEditing, setIsEditing] = useState(false);
   const [showQuantitySheet, setShowQuantitySheet] = useState(false);
+  const [showIconPicker, setShowIconPicker] = useState(false);
 
   // 편집 폼 상태
   const [name, setName] = useState(item?.name || '');
@@ -230,17 +233,18 @@ export default function IngredientDetail() {
           <div className="space-y-5">
             {/* 상단 정보 (object-fit: contain) */}
             <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
-              <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl border border-slate-200 bg-white flex items-center justify-center overflow-hidden shrink-0 p-1.5 shadow-xs">
-                {item.imageUrl ? (
-                  <img
-                    src={item.imageUrl}
-                    alt={item.name}
-                    className="w-full h-full object-contain"
-                  />
-                ) : (
-                  <span className="material-symbols-outlined text-4xl text-slate-300">restaurant</span>
-                )}
-              </div>
+              {/* 그림을 누르면 직접 고르기 */}
+              <button
+                type="button"
+                onClick={() => setShowIconPicker(true)}
+                className="relative shrink-0 cursor-pointer rounded-2xl focus:outline-none focus:ring-2 focus:ring-light-primary"
+                title="그림 바꾸기"
+              >
+                <FoodThumb item={item} size="lg" />
+                <span className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-white border border-slate-200 shadow flex items-center justify-center">
+                  <span className="material-symbols-outlined text-base text-slate-600">edit</span>
+                </span>
+              </button>
 
               <div className="space-y-1.5 flex-1">
                 <div className="flex items-center gap-1.5">
@@ -317,6 +321,7 @@ export default function IngredientDetail() {
         )}
       </div>
       {showQuantitySheet && <QuantitySheet item={item} onClose={() => setShowQuantitySheet(false)} />}
+      {showIconPicker && <IconPicker item={item} onClose={() => setShowIconPicker(false)} />}
     </div>
   );
 }

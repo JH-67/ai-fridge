@@ -2,6 +2,7 @@ import React, { useState, useMemo, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { getExpiryStatus, formatDate } from '../utils/dateUtils';
 import QuantitySheet from './QuantitySheet';
+import FoodThumb from './FoodThumb';
 
 // '지금 확인할 식재료'에서 처음에 보여줄 개수
 const URGENT_PREVIEW_COUNT = 5;
@@ -260,13 +261,7 @@ export default function Dashboard() {
                     onClick={() => handleCardClick(item.id)}
                     className="w-full text-left bg-white border border-slate-200 hover:border-slate-300 p-2 rounded-lg flex items-center gap-2.5 cursor-pointer transition-all"
                   >
-                    <div className="w-10 h-10 rounded-md bg-slate-50 border border-slate-100 flex items-center justify-center overflow-hidden shrink-0">
-                      {item.imageUrl ? (
-                        <img src={item.imageUrl} alt={item.name} className="w-full h-full object-contain p-0.5" />
-                      ) : (
-                        <span className="material-symbols-outlined text-xl text-slate-400">restaurant</span>
-                      )}
-                    </div>
+                    <FoodThumb item={item} size="sm" />
                     <div className="flex-1 min-w-0">
                       <p className="font-bold text-slate-800 text-sm truncate">{item.name}</p>
                       <p className="text-[11px] text-slate-500 truncate">
@@ -473,22 +468,8 @@ export default function Dashboard() {
                     />
                   )}
 
-                  {/* 사진 */}
-                  <div className="w-16 h-16 rounded-lg border border-slate-200 bg-white flex items-center justify-center overflow-hidden shrink-0">
-                    {item.imageUrl ? (
-                      <img
-                        src={item.imageUrl}
-                        alt={item.name}
-                        className="w-full h-full object-contain"
-                        onError={(e) => {
-                          e.target.onerror = null;
-                          e.target.style.display = 'none';
-                        }}
-                      />
-                    ) : (
-                      <span className="material-symbols-outlined text-3xl text-slate-300">restaurant</span>
-                    )}
-                  </div>
+                  {/* 그림 (마이페이지 설정에 따라 간단한 그림 또는 찍은 사진) */}
+                  <FoodThumb item={item} size="md" />
 
                   {/* 이름·수량·기한 */}
                   <div className="flex-1 min-w-0">

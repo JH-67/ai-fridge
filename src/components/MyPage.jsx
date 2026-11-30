@@ -26,6 +26,8 @@ export default function MyPage() {
   const {
     users,
     account,
+    displaySettings,
+    updateDisplaySettings,
     apiKey,
     setApiKey,
     setToastMessage
@@ -63,6 +65,28 @@ export default function MyPage() {
       {/* 카테고리 */}
       <Section icon="category" title="카테고리 관리">
         <CategoryManager />
+      </Section>
+
+      {/* 화면 설정 */}
+      <Section icon="image" title="화면 설정">
+        <div>
+          <p className="text-sm font-semibold text-slate-800">식재료 목록 그림</p>
+          <p className="text-xs text-slate-500 mb-2">간단한 그림은 이름을 보고 음식 그림을 골라 보여 줘요. 상세 화면에서 그림을 눌러 직접 바꿀 수도 있어요.</p>
+          <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl" role="radiogroup" aria-label="식재료 목록 그림">
+            {[['icon', '🥬 간단한 그림'], ['photo', '📷 찍은 사진']].map(([id, label]) => (
+              <button
+                key={id}
+                role="radio"
+                aria-checked={displaySettings.listImage === id}
+                onClick={() => updateDisplaySettings({ listImage: id })}
+                className={`py-2.5 rounded-lg text-sm font-bold cursor-pointer ${displaySettings.listImage === id ? 'bg-white text-light-primary shadow-xs' : 'text-slate-600'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="text-[11px] text-slate-500 mt-1.5">찍은 사진은 지우지 않고 그대로 보관돼요. 사진이 없는 식재료는 &apos;찍은 사진&apos;을 골라도 그림으로 보여요.</p>
+        </div>
       </Section>
 
       {/* 알림 */}

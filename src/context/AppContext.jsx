@@ -5,6 +5,7 @@ import { findPendingNotifications, sendPendingNotifications, todayLocalStr } fro
 import { useAccountSync, newFridgeId } from './useAccountSync';
 import { loadNotifySettings, saveNotifySettings, setWarningDays } from '../utils/notifySettings';
 import { isPushOnThisDevice } from '../services/pushClient';
+import { loadIconOverrides, rememberIconForName } from '../data/foodIcons';
 
 const AppContext = createContext();
 
@@ -95,6 +96,25 @@ export function AppProvider({ children }) {
       return next;
     });
   };
+
+  // 화면 설정: 목록 그림 ('icon' 간단한 그림 | 'photo' 찍은 사진) — 이 기기에 저장
+  const [displaySettings, setDisplaySettings] = useState(() => {
+    try {
+      return { listImage: 'icon', ...(JSON.parse(localStorage.getItem('fridgeon_display_settings') || '{}') || {}) };
+    } catch (e) {
+      return { listImage: 'icon' };
+    }
+  });
+  const updateDisplaySettings = (changes) => {
+    setDisplaySettings(prev => {
+      const next = { ...prev, ...changes };
+      localStorage.setItem('fridgeon_display_settings', JSON.stringify(next));
+      return next;
+    });
+  };
+
+  // '같은 이름은 이 그림' 기억 (그림 고르기에서 바꾸면 화면이 바로 다시 그려지도록 상태로 보관)
+  const [iconOverrides, setIconOverrides] = useState(loadIconOverrides);
 
   // Toast / in-app notification banner
   const [toastMessage, setToastMessage] = useState(null);
@@ -364,6 +384,19 @@ export function AppProvider({ children }) {
     }
   };
 
+  /**
+   * 식재료 그림 직접 고르기
+   * emoji가 ''이면 '자동(이름으로 찾기)'으로 되돌림. rememberName이면 같은 이름의 다른 식재료에도 적용
+   */
+  const setItemIcon = (id, emoji, rememberName = true) => {
+    const item = ingredients.find(i => i.id === id);
+    updateIngredient(id, { icon: emoji || '' });
+    if (item && rememberName) {
+      rememberIconForName(item.name, emoji || '');
+      setIconOverrides(loadIconOverrides());
+    }
+  };
+
   // 여러 식재료 한 번에 삭제
   const deleteIngredients = (ids) => {
     const idSet = new Set(ids);
@@ -622,6 +655,10 @@ export function AppProvider({ children }) {
     toggleNotifications,
     notifySettings,
     updateNotifySettings,
+    displaySettings,
+    updateDisplaySettings,
+    iconOverrides,
+    setItemIcon,
     openIngredientFromNotification,
     toastMessage,
     setToastMessage
