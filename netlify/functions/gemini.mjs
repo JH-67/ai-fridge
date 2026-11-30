@@ -14,9 +14,11 @@ import {
 } from '../../src/shared/geminiPrompts.js';
 
 // generateContent 및 멀티모달 비전 지원 모델 (앞에서부터 순서대로 시도)
+// 실제 배포 환경에서 재 보니 gemini-3.8-flash는 자주 혼잡(503)하고 느려서 10초 제한에 걸렸고,
+// gemini-3.5-flash-lite는 사진 인식·레시피 모두 제한 안에 답했습니다. → 빠른 lite를 먼저, flash는 예비로.
 const CANDIDATE_MODELS = [
-  'gemini-3.8-flash',
-  'gemini-3.5-flash-lite'
+  'gemini-3.5-flash-lite',
+  'gemini-3.8-flash'
 ];
 
 // Netlify 기본 제한(10초)보다 조금 짧게 잡은 전체 작업 시간
@@ -120,8 +122,8 @@ async function callGeminiWithFallback(apiKey, reqPayload, startTime) {
           throw makeError(400, 'CLIENT_OR_AUTH_ERROR', `API 요청 형식 오류 (HTTP 400): ${errMsg}`, logs);
         }
 
-        // 503(혼잡): 시간이 남아 있으면 같은 모델로 한 번 더, 아니면 다음 모델
-        if (status === 503 && attempt === 1 && timeLeft() > RETRY_WAIT_MS + MIN_REQUEST_MS) {
+        // 503(혼잡): 다음 모델이 있으면 바로 넘어가고, 마지막 모델일 때만 시간이 남으면 한 번 더
+        if (status === 503 && isLastModel && attempt === 1 && timeLeft() > RETRY_WAIT_MS + MIN_REQUEST_MS) {
           await delay(RETRY_WAIT_MS);
           attempt++;
           continue;
@@ -236,7 +238,7 @@ export async function handler(event) {
 
     const { data, usedModel } = await callGeminiWithFallback(apiKey, reqPayload, startTime);
     const result = parseGeminiJson(data);
-    return jsonResponse(200, { result, usedModel });
+    return jsonResponse(200, { result, usedModel, elapsedMs: Date.now() - startTime });
   } catch (error) {
     const statusCode = error.status || 500;
     return errorResponse(statusCode, error.type || 'SERVER_ERROR',

@@ -8,7 +8,7 @@
  *    - 서버에 GEMINI_API_KEY가 설정되지 않았을 때
  *    - 서버 처리 시간(10초)을 넘었을 때 (브라우저 직접 호출은 시간 제한이 없음)
  *
- * 모델: gemini-3.8-flash → 실패 시 gemini-3.5-flash-lite
+ * 모델: gemini-3.5-flash-lite(빠름) → 실패 시 gemini-3.8-flash (서버 함수와 같은 순서)
  */
 
 import {
@@ -19,8 +19,8 @@ import {
 const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 const CANDIDATE_MODELS = [
-  'gemini-3.8-flash',
-  'gemini-3.5-flash-lite'
+  'gemini-3.5-flash-lite',
+  'gemini-3.8-flash'
 ];
 
 // 레시피 추천에 보낼 최대 식재료 수 (소비기한이 가까운 순)
