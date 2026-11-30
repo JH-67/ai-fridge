@@ -124,7 +124,7 @@ export default function RecipeRecommendations() {
     }
   };
 
-  // 레시피 더 보기: 이미 받은 요리는 빼고 4개 더
+  // 레시피 더 보기: 이미 받은 요리는 빼고 최대 6개 더
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const handleMore = async () => {
     const ids = (saved.basedOnIds || []).filter(id => ingredients.some(i => i.id === id));
@@ -457,7 +457,7 @@ export default function RecipeRecommendations() {
             className="w-full h-12 rounded-xl border border-light-primary/40 bg-white text-light-primary text-sm font-bold flex items-center justify-center gap-1 cursor-pointer hover:bg-mint-surface disabled:opacity-60 disabled:cursor-not-allowed"
           >
             <span className={`material-symbols-outlined text-base ${isLoadingMore ? 'animate-spin' : ''}`}>{isLoadingMore ? 'progress_activity' : 'add'}</span>
-            {isLoadingMore ? '다른 레시피를 찾는 중...' : '레시피 더 보기 (겹치지 않게 4개 더)'}
+            {isLoadingMore ? '다른 레시피를 찾는 중...' : '레시피 더 보기 (겹치지 않게 최대 6개 더)'}
           </button>
         </section>
       )}

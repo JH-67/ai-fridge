@@ -239,24 +239,29 @@ export async function generateRecipesWithAI(ingredients, userApiKey = '', onRetr
 }
 
 // 한 번에 여러 개를 받을 때 나눠 보낼 요청들 (서로 다른 종류를 부탁해서 겹치지 않게)
+// (실측: 한 요청에 4개면 5~9초로 서버 10초 제한에 가까워서, 3개씩 여러 요청을 동시에 보냄)
 const RECIPE_STYLES = [
   '밥반찬·국·찌개·조림·볶음 같은 한식 집밥 위주로',
-  '덮밥·볶음밥·면 요리·양식·간단한 한 그릇 요리 위주로'
+  '덮밥·볶음밥·면 요리 같은 한 그릇 요리 위주로',
+  '양식·중식·일식이나 간단한 간식·브런치 위주로'
 ];
-const MORE_STYLE = '앞에서 나온 것과 다른 종류(샐러드·간식·도시락 반찬·안주·다른 나라 요리 등)로';
-const PER_REQUEST = 4;
+const MORE_STYLES = [
+  '앞에서 나온 것과 다른 종류(샐러드·도시락 반찬·안주 등)로',
+  '앞에서 나온 것과 다른 색다른 조합이나 다른 나라 요리로'
+];
+const PER_REQUEST = 3;
 
 const titleKey = (t) => String(t || '').replace(/\s+/g, '').toLowerCase();
 
 /**
- * 레시피 여러 개 받기 (보통 6~8개)
- * - 한 번에 많이 요청하면 응답이 길어져 서버 시간 제한(약 10초)에 걸리므로, 4개씩 두 번을 동시에 요청해 합칩니다.
+ * 레시피 여러 개 받기 (보통 7~9개, 더 보기는 최대 6개)
+ * - 한 번에 많이 요청하면 응답이 길어져 서버 시간 제한(약 10초)에 걸리므로, 3개씩 여러 번을 동시에 요청해 합칩니다.
  * - 하나가 실패해도 성공한 쪽 결과는 보여 줍니다. 둘 다 실패하면 오류.
  * @param {object} options { mode, selectedIds, avoid: 이미 받은 요리 이름(더 보기용), more: true면 더 보기 1번 요청 }
  */
 export async function generateManyRecipes(ingredients, userApiKey = '', onRetryStatus = null, options = {}) {
   const avoid = Array.isArray(options.avoid) ? options.avoid : [];
-  const styles = options.more ? [MORE_STYLE] : RECIPE_STYLES;
+  const styles = options.more ? MORE_STYLES : RECIPE_STYLES;
   const results = await Promise.allSettled(styles.map(style =>
     generateRecipesWithAI(ingredients, userApiKey, onRetryStatus, { ...options, count: PER_REQUEST, style, avoid })
   ));

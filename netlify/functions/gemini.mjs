@@ -27,8 +27,10 @@ const TIME_BUDGET_MS = 9000;
 const RETRY_WAIT_MS = 1000;
 // 남은 시간이 이보다 적으면 새 요청을 시작하지 않음
 const MIN_REQUEST_MS = 2500;
-// 마지막이 아닌 모델에 줄 최대 시간 (느리면 더 빠른 다음 모델로 넘김)
-const FIRST_MODELS_MAX_MS = 5500;
+// 마지막이 아닌 모델에 줄 최대 시간
+// (실측: 예비 모델 gemini-3.8-flash가 더 느리고 자주 혼잡해서, 빠른 첫 모델을 일찍 끊으면 오히려 손해 → 거의 전체 시간을 줌.
+//  예비 모델은 첫 모델이 빨리 실패(혼잡·없음·한도)했을 때만 씀)
+const FIRST_MODELS_MAX_MS = 8500;
 
 const headers = {
   'Access-Control-Allow-Origin': '*',
@@ -79,7 +81,7 @@ async function callGeminiWithFallback(apiKey, reqPayload, startTime) {
       }
 
       // 마지막 모델이 아니면 남은 시간을 다 쓰지 않고, 다음(더 빠른) 모델에게 시간을 남겨 둠
-      const limit = isLastModel ? timeLeft() - 300 : Math.min(FIRST_MODELS_MAX_MS, timeLeft() - MIN_REQUEST_MS);
+      const limit = isLastModel ? timeLeft() - 300 : Math.min(FIRST_MODELS_MAX_MS, timeLeft() - 300);
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), Math.max(1000, limit));
       const tIdx = thinkingChoice[model] ?? 0;
