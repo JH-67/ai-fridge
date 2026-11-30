@@ -75,7 +75,7 @@ export default function BarcodeScanner() {
     setError('');
     try {
       const r = await lookupBarcode(code);
-      setResult({ found: r.found, source: r.source, hint: r.hint });
+      setResult({ found: r.found, source: r.source, hint: r.hint, kind: r.kind });
       setForm(r.draft);
       setStatus('result');
     } catch (e) {
@@ -244,7 +244,9 @@ export default function BarcodeScanner() {
           <div className={`text-sm rounded-lg px-3 py-2 ${result?.found ? 'bg-mint-surface text-emerald-800' : 'bg-amber-50 text-amber-800'}`}>
             {result?.found
               ? <>상품을 찾았어요 <span className="text-xs">({result.source})</span>. 이름과 수량을 확인해 주세요.</>
-              : <>바코드 {form.barcode}의 상품 정보를 찾지 못했어요. 아래에 직접 입력해 주세요.</>}
+              : result?.kind === 'in-store'
+                ? <>바코드 {form.barcode}는 <strong>마트에서 직접 붙인 라벨</strong>(정육·채소·반찬 등의 무게·가격 표시)이에요. 이런 바코드는 매장마다 번호를 따로 정해서 상품 정보가 어디에도 없어요. 아래에 이름과 양을 직접 입력해 주세요.</>
+                : <>바코드 {form.barcode}의 상품 정보를 찾지 못했어요. 아래에 직접 입력해 주세요.</>}
             {result?.hint && <p className="text-xs mt-1">{result.hint}</p>}
           </div>
 

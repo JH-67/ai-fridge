@@ -8,7 +8,9 @@
  *    (인증키는 식품안전나라에서 무료로 신청, 서버에만 보관되어 브라우저에 노출되지 않음)
  * 2) Open Food Facts (키 필요 없음, 국내 상품은 적음)
  * 둘 다 없으면 found: false 를 돌려주고, 앱에서 직접 입력하도록 안내합니다.
+ * 마트 자체 바코드(2로 시작)는 조회하지 않고 kind: 'in-store' 로 바로 알려 줍니다.
  */
+import { classifyBarcode, barcodeVariants } from '../../src/shared/barcodeKind.js';
 
 const headers = {
   'Content-Type': 'application/json; charset=utf-8',
@@ -77,9 +79,15 @@ async function lookupOpenFoodFacts(code) {
 }
 
 export async function handler(event) {
-  const code = String(event.queryStringParameters?.code || '').replace(/\D/g, '');
+  const code = String(event.queryStringParameters?.code || '').replace(/D/g, '');
   if (code.length < 8 || code.length > 14) {
     return json(400, { error: { message: '바코드 번호는 숫자 8~14자리여야 합니다.' } });
+  }
+
+  const kind = classifyBarcode(code);
+  // 마트가 직접 붙인 무게·가격 라벨: 어떤 데이터베이스에도 없으므로 조회하지 않고 바로 안내
+  if (kind === 'in-store') {
+    return json(200, { found: false, code, kind, tried: [] });
   }
 
   const tried = [];
@@ -90,25 +98,31 @@ export async function handler(event) {
     tried.push('식품안전나라');
     try {
       const product = await lookupFoodSafetyKorea(code, apiKey);
-      if (product) return json(200, { found: true, code, source: '식품안전나라', product, tried });
+      if (product) return json(200, { found: true, code, kind, source: '식품안전나라', product, tried });
     } catch (e) {
       errors.push(`식품안전나라: ${e.message}`);
     }
   }
 
   tried.push('Open Food Facts');
-  try {
-    const product = await lookupOpenFoodFacts(code);
-    if (product) return json(200, { found: true, code, source: 'Open Food Facts', product, tried });
-  } catch (e) {
-    errors.push(`Open Food Facts: ${e.message}`);
+  for (const variant of barcodeVariants(code)) {
+    try {
+      const product = await lookupOpenFoodFacts(variant);
+      if (product) return json(200, { found: true, code, kind, source: 'Open Food Facts', product, tried });
+    } catch (e) {
+      errors.push(`Open Food Facts(${variant}): ${e.message}`);
+    }
   }
 
   return json(200, {
     found: false,
     code,
+    kind,
     tried,
     errors,
-    hint: apiKey ? '' : '국내 상품을 더 많이 찾으려면 Netlify 환경 변수에 FOODSAFETY_API_KEY(식품안전나라 인증키)를 등록하세요.'
+    // 식품안전나라는 국내 제조 상품(880…) 정보라서, 그런 바코드일 때만 키 등록을 안내
+    hint: kind === 'korea' && !apiKey
+      ? '국내 상품을 더 많이 찾으려면 앱 관리자가 Netlify 환경 변수에 FOODSAFETY_API_KEY(식품안전나라 인증키)를 등록하면 돼요.'
+      : ''
   });
 }

@@ -6,6 +6,7 @@
 import { normalizeCategory, estimateExpiryDate } from '../utils/scanUtils';
 import { UNITS } from '../data/constants';
 import { parseAmount } from '../utils/quantityUtils';
+import { classifyBarcode, barcodeVariants } from '../shared/barcodeKind';
 
 async function lookupViaFunction(code) {
   const res = await fetch(`/.netlify/functions/barcode?code=${encodeURIComponent(code)}`);
@@ -21,6 +22,14 @@ async function lookupViaFunction(code) {
 }
 
 async function lookupOpenFoodFactsDirect(code) {
+  for (const variant of barcodeVariants(code)) {
+    const r = await lookupOpenFoodFactsOne(variant);
+    if (r.found) return { ...r, code };
+  }
+  return { found: false, code, tried: ['Open Food Facts'] };
+}
+
+async function lookupOpenFoodFactsOne(code) {
   const fields = 'product_name,product_name_ko,brands,quantity,categories,image_front_small_url';
   const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=${fields}`);
   if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
@@ -62,8 +71,15 @@ export async function lookupBarcode(rawCode) {
     throw new Error('바코드 번호는 숫자 8~14자리여야 합니다.');
   }
 
-  let data = await lookupViaFunction(code).catch(() => null);
-  if (!data) data = await lookupOpenFoodFactsDirect(code);
+  const kind = classifyBarcode(code);
+  let data;
+  if (kind === 'in-store') {
+    // 마트 자체 라벨은 어디에도 정보가 없으므로 조회하지 않음
+    data = { found: false, code, kind };
+  } else {
+    data = await lookupViaFunction(code).catch(() => null);
+    if (!data) data = await lookupOpenFoodFactsDirect(code);
+  }
 
   const p = data.product || {};
   const name = (p.name || '').trim();
@@ -79,6 +95,7 @@ export async function lookupBarcode(rawCode) {
     found: !!data.found,
     source: data.source || '',
     hint: data.hint || '',
+    kind: data.kind || kind,
     draft: {
       name,
       category,
