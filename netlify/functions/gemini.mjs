@@ -8,7 +8,10 @@
  */
 
 // 요청 문구와 응답 해석은 앱과 함께 쓰는 파일에서 가져옵니다.
-import { buildImageRequest, buildRecipeRequest, parseGeminiJson } from '../../src/shared/geminiPrompts.js';
+import {
+  buildImageRequest, buildRecipeRequest, parseGeminiJson,
+  THINKING_OPTIONS, withThinking, isThinkingConfigError
+} from '../../src/shared/geminiPrompts.js';
 
 // generateContent 및 멀티모달 비전 지원 모델 (앞에서부터 순서대로 시도)
 const CANDIDATE_MODELS = [
@@ -22,6 +25,8 @@ const TIME_BUDGET_MS = 9000;
 const RETRY_WAIT_MS = 1000;
 // 남은 시간이 이보다 적으면 새 요청을 시작하지 않음
 const MIN_REQUEST_MS = 2500;
+// 마지막이 아닌 모델에 줄 최대 시간 (느리면 더 빠른 다음 모델로 넘김)
+const FIRST_MODELS_MAX_MS = 5500;
 
 const headers = {
   'Access-Control-Allow-Origin': '*',
@@ -48,7 +53,10 @@ function makeError(status, type, message, logs) {
   return err;
 }
 
-// ---------- 모델 호출 (시간 제한 + 모델 전환) ----------
+// ---------- 모델 호출 (시간 제한 + 모델 전환 + 생각 줄이기) ----------
+
+// 모델별로 받아들여진 '생각 설정' 번호 (함수가 다시 쓰일 때 거절됐던 설정을 반복하지 않도록 기억)
+const thinkingChoice = {};
 
 async function callGeminiWithFallback(apiKey, reqPayload, startTime) {
   const logs = [];
@@ -56,29 +64,38 @@ async function callGeminiWithFallback(apiKey, reqPayload, startTime) {
   let timedOut = false;
 
   modelLoop:
-  for (const model of CANDIDATE_MODELS) {
+  for (let mIdx = 0; mIdx < CANDIDATE_MODELS.length; mIdx++) {
+    const model = CANDIDATE_MODELS[mIdx];
+    const isLastModel = mIdx === CANDIDATE_MODELS.length - 1;
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+    let attempt = 1;
 
-    for (let attempt = 1; attempt <= 2; attempt++) {
+    while (attempt <= 2) {
       if (timeLeft() < MIN_REQUEST_MS) {
         timedOut = true;
         break modelLoop;
       }
 
+      // 마지막 모델이 아니면 남은 시간을 다 쓰지 않고, 다음(더 빠른) 모델에게 시간을 남겨 둠
+      const limit = isLastModel ? timeLeft() - 300 : Math.min(FIRST_MODELS_MAX_MS, timeLeft() - MIN_REQUEST_MS);
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), Math.max(1000, timeLeft() - 300));
+      const timer = setTimeout(() => controller.abort(), Math.max(1000, limit));
+      const tIdx = thinkingChoice[model] ?? 0;
+      const body = withThinking(reqPayload, THINKING_OPTIONS[tIdx]);
+      const started = Date.now();
 
       try {
-        console.log(`[Netlify 함수] ${model} 호출 (시도 ${attempt}, 남은 시간 ${timeLeft()}ms)`);
+        console.log(`[Netlify 함수] ${model} 호출 (시도 ${attempt}, 생각 설정 ${JSON.stringify(THINKING_OPTIONS[tIdx])}, 제한 ${limit}ms)`);
         const response = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-          body: JSON.stringify(reqPayload),
+          body: JSON.stringify(body),
           signal: controller.signal
         });
 
         if (response.ok) {
           const data = await response.json();
+          console.log(`[Netlify 함수] ${model} 성공 (${Date.now() - started}ms)`);
           return { data, usedModel: model };
         }
 
@@ -87,6 +104,12 @@ async function callGeminiWithFallback(apiKey, reqPayload, startTime) {
         const errMsg = errJson.error?.message || `HTTP ${status}`;
         logs.push({ model, attempt, status, error: errMsg });
         console.error(`[Netlify 함수] ${model} → ${status}: ${errMsg}`);
+
+        // 이 모델이 '생각 설정'을 받지 않으면 다음 설정으로 바로 다시 시도 (시도 횟수에 넣지 않음)
+        if (isThinkingConfigError(status, errMsg) && tIdx < THINKING_OPTIONS.length - 1) {
+          thinkingChoice[model] = tIdx + 1;
+          continue;
+        }
 
         // 키 문제 / 요청 형식 문제는 다른 모델로 바꿔도 해결되지 않으므로 즉시 중단
         if (status === 401 || status === 403) {
@@ -100,6 +123,7 @@ async function callGeminiWithFallback(apiKey, reqPayload, startTime) {
         // 503(혼잡): 시간이 남아 있으면 같은 모델로 한 번 더, 아니면 다음 모델
         if (status === 503 && attempt === 1 && timeLeft() > RETRY_WAIT_MS + MIN_REQUEST_MS) {
           await delay(RETRY_WAIT_MS);
+          attempt++;
           continue;
         }
 
@@ -109,9 +133,12 @@ async function callGeminiWithFallback(apiKey, reqPayload, startTime) {
         if (err.type === 'CLIENT_OR_AUTH_ERROR') throw err;
 
         if (err.name === 'AbortError') {
-          logs.push({ model, attempt, status: 504, error: '시간 초과' });
-          timedOut = true;
-          break modelLoop;
+          logs.push({ model, attempt, status: 504, error: `시간 초과 (${Date.now() - started}ms)` });
+          if (isLastModel) {
+            timedOut = true;
+            break modelLoop;
+          }
+          continue modelLoop; // 느린 모델은 건너뛰고 다음 모델로
         }
 
         logs.push({ model, attempt, error: err.message });
@@ -123,7 +150,7 @@ async function callGeminiWithFallback(apiKey, reqPayload, startTime) {
     }
   }
 
-  if (timedOut) {
+  if (timedOut || (logs.length && logs.every(l => l.status === 504))) {
     throw makeError(504, 'TIMEOUT',
       'AI 응답이 늦어 서버 처리 시간을 넘었습니다. 잠시 후 다시 시도해 주세요.', logs);
   }

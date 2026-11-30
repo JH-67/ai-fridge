@@ -11,7 +11,10 @@
  * 모델: gemini-3.8-flash → 실패 시 gemini-3.5-flash-lite
  */
 
-import { buildImageRequest, buildRecipeRequest, parseGeminiJson } from '../shared/geminiPrompts';
+import {
+  buildImageRequest, buildRecipeRequest, parseGeminiJson,
+  THINKING_OPTIONS, withThinking, isThinkingConfigError
+} from '../shared/geminiPrompts';
 
 const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -100,6 +103,7 @@ async function callGeminiDirect(action, payload, apiKey, onRetryStatus) {
   for (const model of CANDIDATE_MODELS) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 
+    let tIdx = 0; // 생각 줄이기 설정 (모델이 거절하면 다음 설정)
     for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
       let res;
       try {
@@ -107,7 +111,7 @@ async function callGeminiDirect(action, payload, apiKey, onRetryStatus) {
         res = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-          body: JSON.stringify(requestBody)
+          body: JSON.stringify(withThinking(requestBody, THINKING_OPTIONS[tIdx]))
         });
       } catch (err) {
         // 네트워크 오류 → 잠시 후 재시도
@@ -130,6 +134,12 @@ async function callGeminiDirect(action, payload, apiKey, onRetryStatus) {
       const status = res.status;
       const msg = errData.error?.message || `HTTP ${status}`;
       logs.push({ model, attempt: attempt + 1, status, message: msg });
+
+      if (isThinkingConfigError(status, msg) && tIdx < THINKING_OPTIONS.length - 1) {
+        tIdx++;
+        attempt--; // 설정만 바꿔 다시 시도 (횟수에 넣지 않음)
+        continue;
+      }
 
       if (status === 401 || status === 403) {
         throw new GeminiError(`Gemini API 키가 유효하지 않거나 사용 권한이 없습니다. (HTTP ${status}) 키를 다시 확인해 주세요.`, status);

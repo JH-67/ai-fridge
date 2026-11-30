@@ -133,3 +133,28 @@ export function parseGeminiJson(data) {
     throw err;
   }
 }
+
+// ---------- 응답 속도: '생각' 줄이기 ----------
+// 최신 Gemini 모델은 답하기 전에 길게 '생각'해서 느릴 수 있습니다. (Netlify 함수 10초 제한에 걸림)
+// 식재료 인식·레시피 추천은 짧게 생각해도 충분하므로 생각 수준을 낮춰 요청합니다.
+// 모델마다 받는 설정이 달라서, 거절(400)되면 다음 설정 → 마지막에는 설정 없이 요청합니다.
+export const THINKING_OPTIONS = [
+  { thinkingLevel: 'minimal' },
+  { thinkingLevel: 'low' },
+  { thinkingBudget: 0 },
+  null // 설정 없이 (모델 기본값)
+];
+
+/** 요청에 생각 설정을 넣은 사본 (option이 null이면 원래 요청 그대로) */
+export function withThinking(requestBody, option) {
+  if (!option) return requestBody;
+  return {
+    ...requestBody,
+    generationConfig: { ...(requestBody.generationConfig || {}), thinkingConfig: option }
+  };
+}
+
+/** 400 오류가 '생각 설정을 지원하지 않음' 때문인지 */
+export function isThinkingConfigError(status, message) {
+  return status === 400 && /think/i.test(String(message || ''));
+}
