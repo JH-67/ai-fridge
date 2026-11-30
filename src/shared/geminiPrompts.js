@@ -57,9 +57,14 @@ const describe = (item) =>
  *  - selected: 중심으로 쓸 재료 목록
  *  - others: 냉장고에 있는 나머지 재료 (곁들여 써도 됨)
  *  - ingredients: 예전 방식의 전체 재료 목록 (호환용)
+ *  - count: 추천 개수 (기본 3, 최대 6) — 한 번에 너무 많이 받으면 느려져서 앱이 여러 번 나눠 요청
+ *  - style: 이번 요청에서 중점을 둘 요리 종류 (여러 요청이 서로 겹치지 않도록)
+ *  - avoid: 이미 받은 요리 이름 (같은 요리를 또 추천하지 않도록)
  */
 export function buildRecipeRequest(payload) {
-  const { mode, selected, others, ingredients } = payload || {};
+  const { mode, selected, others, ingredients, style, avoid } = payload || {};
+  const count = Math.min(6, Math.max(1, Math.round(Number(payload?.count) || 3)));
+  const avoidList = Array.isArray(avoid) ? avoid.filter(t => typeof t === 'string' && t.trim()).slice(0, 40) : [];
   const main = Array.isArray(selected) && selected.length ? selected : (ingredients || []);
   const rest = Array.isArray(selected) && selected.length ? (others || []) : [];
 
@@ -84,9 +89,11 @@ ${focus}
 ${main.map(describe).join('\n')}
 ${rest.length ? `\n냉장고에 함께 있는 다른 재료 (필요하면 곁들여 사용):\n${rest.map(describe).join('\n')}\n` : ''}
 요구사항:
-1. 레시피 3가지를 추천해 주세요.
+1. 서로 다른 레시피 ${count}가지를 추천해 주세요.
    - 최소 1가지는 위 냉장고 재료와 기본 양념만으로 만들 수 있는 레시피
-   - 최소 1가지는 냉장고에 없는 재료를 추가로 사야 하는 레시피
+   - 최소 1가지는 냉장고에 없는 재료를 추가로 사야 하는 레시피${style ? `
+   - 이번에는 ${style}` : ''}${avoidList.length ? `
+   - 다음 요리는 이미 추천했으니 제외하고, 겹치지 않는 다른 요리로: ${avoidList.join(', ')}` : ''}
 2. 사용자가 어떤 재료를 가지고 있는지는 위 목록만 기준으로 하세요. 목록에 없는 재료(양념 포함)는 가지고 있다고 가정하지 마세요.
 3. 각 레시피 형식:
    - title: 요리 이름 (한국어)
@@ -98,7 +105,7 @@ ${rest.length ? `\n냉장고에 함께 있는 다른 재료 (필요하면 곁들
    - servings: 몇 인분 기준인지 (예: "2인분")
    - ingredients: 이 요리에 필요한 "모든" 재료 배열. 각 항목은 { "name": 재료 이름, "amount": 필요한 양 (예: "200ml", "2개", "1큰술", "약간") }
      · 냉장고 재료를 쓸 때는 name을 위 목록에 적힌 이름 그대로 써 주세요.
-   - steps: 조리 순서 3~6단계 배열 (한국어, 각 단계는 한 문장)
+   - steps: 조리 순서 3~5단계 배열 (한국어, 각 단계는 짧은 한 문장)
    - tip: 유용한 요리 팁 한 문장 (한국어)
 4. 반드시 순수 JSON 배열만 출력해 주세요. 마크다운(\`\`\`json) 없이 JSON만 반환해 주세요.
 `;

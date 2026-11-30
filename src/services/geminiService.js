@@ -223,18 +223,61 @@ export async function generateRecipesWithAI(ingredients, userApiKey = '', onRetr
   const slimOf = ({ name, quantity, unit, storage, expiryDate }) => ({ name, quantity, unit, storage, expiryDate });
   const all = (ingredients || []).filter(item => item && item.name).slice().sort(byExpiry);
 
-  const { mode, selectedIds } = options;
+  const { mode, selectedIds, count, style, avoid } = options;
+  const extra = { count, style, avoid };
   if (mode && Array.isArray(selectedIds) && selectedIds.length) {
     // 고른 재료(또는 임박 재료)는 '중심 재료', 나머지는 '곁들일 수 있는 재료'로 보냅니다.
     const idSet = new Set(selectedIds);
     const selected = all.filter(i => idSet.has(i.id)).slice(0, MAX_RECIPE_INGREDIENTS).map(slimOf);
     const others = all.filter(i => !idSet.has(i.id)).slice(0, Math.max(0, MAX_RECIPE_INGREDIENTS - selected.length)).map(slimOf);
-    return await callGeminiBackend('recommend_recipe', { mode, selected, others }, userApiKey, onRetryStatus);
+    return await callGeminiBackend('recommend_recipe', { mode, selected, others, ...extra }, userApiKey, onRetryStatus);
   }
 
   // 예전 방식: 전체 재료
   const slim = all.slice(0, MAX_RECIPE_INGREDIENTS).map(slimOf);
-  return await callGeminiBackend('recommend_recipe', { ingredients: slim }, userApiKey, onRetryStatus);
+  return await callGeminiBackend('recommend_recipe', { ingredients: slim, ...extra }, userApiKey, onRetryStatus);
+}
+
+// 한 번에 여러 개를 받을 때 나눠 보낼 요청들 (서로 다른 종류를 부탁해서 겹치지 않게)
+const RECIPE_STYLES = [
+  '밥반찬·국·찌개·조림·볶음 같은 한식 집밥 위주로',
+  '덮밥·볶음밥·면 요리·양식·간단한 한 그릇 요리 위주로'
+];
+const MORE_STYLE = '앞에서 나온 것과 다른 종류(샐러드·간식·도시락 반찬·안주·다른 나라 요리 등)로';
+const PER_REQUEST = 4;
+
+const titleKey = (t) => String(t || '').replace(/\s+/g, '').toLowerCase();
+
+/**
+ * 레시피 여러 개 받기 (보통 6~8개)
+ * - 한 번에 많이 요청하면 응답이 길어져 서버 시간 제한(약 10초)에 걸리므로, 4개씩 두 번을 동시에 요청해 합칩니다.
+ * - 하나가 실패해도 성공한 쪽 결과는 보여 줍니다. 둘 다 실패하면 오류.
+ * @param {object} options { mode, selectedIds, avoid: 이미 받은 요리 이름(더 보기용), more: true면 더 보기 1번 요청 }
+ */
+export async function generateManyRecipes(ingredients, userApiKey = '', onRetryStatus = null, options = {}) {
+  const avoid = Array.isArray(options.avoid) ? options.avoid : [];
+  const styles = options.more ? [MORE_STYLE] : RECIPE_STYLES;
+  const results = await Promise.allSettled(styles.map(style =>
+    generateRecipesWithAI(ingredients, userApiKey, onRetryStatus, { ...options, count: PER_REQUEST, style, avoid })
+  ));
+
+  const seen = new Set(avoid.map(titleKey));
+  const recipes = [];
+  results.forEach(r => {
+    if (r.status !== 'fulfilled' || !Array.isArray(r.value)) return;
+    r.value.forEach(recipe => {
+      const key = titleKey(recipe?.title);
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      recipes.push(recipe);
+    });
+  });
+
+  if (recipes.length === 0) {
+    const failed = results.find(r => r.status === 'rejected');
+    throw failed ? failed.reason : new Error('새로운 레시피를 찾지 못했어요. 다른 재료를 골라 다시 시도해 주세요.');
+  }
+  return recipes;
 }
 
 /**

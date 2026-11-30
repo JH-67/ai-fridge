@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
-import { generateRecipesWithAI } from '../services/geminiService';
+import { generateManyRecipes } from '../services/geminiService';
 import { getExpiryStatus } from '../utils/dateUtils';
 import { normalizeRecipe, analyzeRecipe, planDeduction } from '../utils/recipeUtils';
 
@@ -15,13 +15,14 @@ function loadSaved(userId) {
         recipes: saved.recipes.map(normalizeRecipe),
         generatedAt: saved.generatedAt || '',
         mode: saved.mode || '',
-        basedOn: Array.isArray(saved.basedOn) ? saved.basedOn : []
+        basedOn: Array.isArray(saved.basedOn) ? saved.basedOn : [],
+        basedOnIds: Array.isArray(saved.basedOnIds) ? saved.basedOnIds : []
       };
     }
   } catch (e) {
     // 저장된 값이 깨져 있으면 무시
   }
-  return { recipes: [], generatedAt: '', mode: '', basedOn: [] };
+  return { recipes: [], generatedAt: '', mode: '', basedOn: [], basedOnIds: [] };
 }
 
 const MODE_LABEL = { selected: '고른 재료', expiring: '임박 재료' };
@@ -94,7 +95,8 @@ export default function RecipeRecommendations() {
     setErrorMessage('');
 
     try {
-      const generated = await generateRecipesWithAI(ingredients, apiKey, setLoadingMessage, { mode, selectedIds: ids });
+      setLoadingMessage('레시피 여러 개를 만드는 중...');
+      const generated = await generateManyRecipes(ingredients, apiKey, setLoadingMessage, { mode, selectedIds: ids });
       const recipes = (Array.isArray(generated) ? generated : [])
         .filter(r => r && typeof r === 'object')
         .map(normalizeRecipe);
@@ -104,7 +106,8 @@ export default function RecipeRecommendations() {
         recipes,
         generatedAt: new Date().toISOString(),
         mode,
-        basedOn: ingredients.filter(i => ids.includes(i.id)).map(i => i.name)
+        basedOn: ingredients.filter(i => ids.includes(i.id)).map(i => i.name),
+        basedOnIds: ids
       };
       setSaved(next);
       setOpenIndex(null);
@@ -118,6 +121,40 @@ export default function RecipeRecommendations() {
       setErrorMessage(err.message || 'AI 레시피 생성에 실패했습니다. Gemini API 설정을 확인해 주세요.');
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  // 레시피 더 보기: 이미 받은 요리는 빼고 4개 더
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const handleMore = async () => {
+    const ids = (saved.basedOnIds || []).filter(id => ingredients.some(i => i.id === id));
+    const fallbackIds = ingredients.filter(i => (saved.basedOn || []).includes(i.name)).map(i => i.id);
+    const useIds = ids.length ? ids : fallbackIds;
+    if (useIds.length === 0) {
+      setErrorMessage('추천에 썼던 재료가 냉장고에 없어요. 재료를 다시 골라 추천받아 주세요.');
+      return;
+    }
+    setIsLoadingMore(true);
+    setErrorMessage('');
+    try {
+      const generated = await generateManyRecipes(ingredients, apiKey, null, {
+        mode: saved.mode || 'selected',
+        selectedIds: useIds,
+        more: true,
+        avoid: saved.recipes.map(r => r.title)
+      });
+      const added = generated.filter(r => r && typeof r === 'object').map(normalizeRecipe);
+      const next = { ...saved, recipes: [...saved.recipes, ...added] };
+      setSaved(next);
+      try {
+        localStorage.setItem(recipeStorageKey(currentUser), JSON.stringify(next));
+      } catch (e) {
+        console.warn('레시피 저장 실패 (저장 공간 부족):', e);
+      }
+    } catch (err) {
+      setErrorMessage(err.message || '레시피를 더 가져오지 못했어요. 잠시 후 다시 시도해 주세요.');
+    } finally {
+      setIsLoadingMore(false);
     }
   };
 
@@ -380,7 +417,7 @@ export default function RecipeRecommendations() {
           <p className="text-xs text-slate-500 px-1">
             {saved.mode ? `${MODE_LABEL[saved.mode] || ''} ` : ''}
             {saved.basedOn.length ? `(${saved.basedOn.slice(0, 4).join(', ')}${saved.basedOn.length > 4 ? ` 외 ${saved.basedOn.length - 4}가지`: ''}) ` : ''}
-            기준 추천
+            기준 추천 <strong className="text-slate-700">{saved.recipes.length}개</strong>
             {saved.generatedAt && ` · ${new Date(saved.generatedAt).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`}
           </p>
           <ul className="space-y-2">
@@ -413,6 +450,15 @@ export default function RecipeRecommendations() {
               );
             })}
           </ul>
+
+          <button
+            onClick={handleMore}
+            disabled={isLoadingMore || isLoading}
+            className="w-full h-12 rounded-xl border border-light-primary/40 bg-white text-light-primary text-sm font-bold flex items-center justify-center gap-1 cursor-pointer hover:bg-mint-surface disabled:opacity-60 disabled:cursor-not-allowed"
+          >
+            <span className={`material-symbols-outlined text-base ${isLoadingMore ? 'animate-spin' : ''}`}>{isLoadingMore ? 'progress_activity' : 'add'}</span>
+            {isLoadingMore ? '다른 레시피를 찾는 중...' : '레시피 더 보기 (겹치지 않게 4개 더)'}
+          </button>
         </section>
       )}
     </div>
