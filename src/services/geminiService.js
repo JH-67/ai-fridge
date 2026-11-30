@@ -12,7 +12,7 @@
  */
 
 import {
-  buildImageRequest, buildRecipeRequest, parseGeminiJson,
+  buildImageRequest, buildRecipeRequest, buildReceiptRequest, buildDateRequest, parseGeminiJson,
   THINKING_OPTIONS, withThinking, isThinkingConfigError
 } from '../shared/geminiPrompts';
 
@@ -91,6 +91,8 @@ async function callNetlifyFunction(action, payload) {
 function buildRequestBody(action, payload) {
   if (action === 'analyze_image') return buildImageRequest(payload);
   if (action === 'recommend_recipe') return buildRecipeRequest(payload);
+  if (action === 'analyze_receipt') return buildReceiptRequest(payload);
+  if (action === 'read_date') return buildDateRequest(payload);
   throw new GeminiError(`알 수 없는 요청입니다: ${action}`);
 }
 
@@ -233,4 +235,34 @@ export async function generateRecipesWithAI(ingredients, userApiKey = '', onRetr
   // 예전 방식: 전체 재료
   const slim = all.slice(0, MAX_RECIPE_INGREDIENTS).map(slimOf);
   return await callGeminiBackend('recommend_recipe', { ingredients: slim }, userApiKey, onRetryStatus);
+}
+
+/**
+ * 영수증 사진 → { purchaseDate, items }
+ * (AI가 객체 하나를 돌려주며, 응답 해석기는 배열로 감싸서 주므로 첫 항목을 사용)
+ */
+export async function analyzeReceiptImage(base64Image, userApiKey = '', onRetryStatus = null) {
+  const result = await callGeminiBackend('analyze_receipt', { base64Image, mimeType: 'image/jpeg' }, userApiKey, onRetryStatus);
+  const first = Array.isArray(result) ? result[0] : result;
+  // 보통: [{ purchaseDate, items: [...] }]
+  if (first && Array.isArray(first.items)) {
+    return { purchaseDate: typeof first.purchaseDate === 'string' ? first.purchaseDate : '', items: first.items };
+  }
+  // AI가 품목 배열만 돌려준 경우
+  if (Array.isArray(result) && result.length && result.every(r => r && r.name)) {
+    return { purchaseDate: '', items: result };
+  }
+  return { purchaseDate: '', items: [] };
+}
+
+/** 포장지 날짜 사진 → { date, dateType, rawText, confidence } */
+export async function readDateFromImage(base64Image, today, userApiKey = '', onRetryStatus = null) {
+  const result = await callGeminiBackend('read_date', { base64Image, mimeType: 'image/jpeg', today }, userApiKey, onRetryStatus);
+  const obj = Array.isArray(result) ? result[0] : result;
+  return {
+    date: typeof obj?.date === 'string' ? obj.date : '',
+    dateType: typeof obj?.dateType === 'string' ? obj.dateType : '',
+    rawText: typeof obj?.rawText === 'string' ? obj.rawText : '',
+    confidence: Number(obj?.confidence) || 0
+  };
 }

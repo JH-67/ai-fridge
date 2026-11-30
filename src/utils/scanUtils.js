@@ -51,8 +51,10 @@ export function localDateStr(date) {
   return `${date.getFullYear()}-${mm}-${dd}`;
 }
 
-function addDays(days) {
-  const d = new Date();
+/** 기준 날짜(없으면 오늘)에서 며칠 뒤 "YYYY-MM-DD" */
+function addDays(days, baseDate = '') {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(baseDate || '');
+  const d = m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date();
   d.setHours(0, 0, 0, 0);
   d.setDate(d.getDate() + days);
   return localDateStr(d);
@@ -102,16 +104,57 @@ export function normalizeQuantity(value) {
 }
 
 /** 사진에서 기한을 못 읽었을 때 쓸 추정 소비기한 */
-export function estimateExpiryDate(name, category, storage) {
-  if (storage === '냉동실') return addDays(FROZEN_DAYS);
-  if (/계란|달걀/.test(name || '')) return addDays(EGG_DAYS);
-  return addDays(DEFAULT_DAYS_BY_CATEGORY[category] ?? 7);
+export function estimateExpiryDate(name, category, storage, baseDate = '') {
+  if (storage === '냉동실') return addDays(FROZEN_DAYS, baseDate);
+  if (/계란|달걀/.test(name || '')) return addDays(EGG_DAYS, baseDate);
+  return addDays(DEFAULT_DAYS_BY_CATEGORY[category] ?? 7, baseDate);
+}
+
+/**
+ * 식품안전나라 보관 기간 글자 → { amount, unit } (일/개월/년). 못 읽으면 null
+ * 예) "제조일로부터 6개월" → {6, 개월}, "냉장(0~10℃) 12일" → {12, 일}, "1년" → {1, 년}
+ */
+export function parseShelfLife(text) {
+  const m = String(text || '').match(/(\d+)\s*(일|개월|달|년)/);
+  if (!m) return null;
+  const amount = Number(m[1]);
+  if (!(amount > 0)) return null;
+  return { amount, unit: m[2] === '달' ? '개월' : m[2] };
+}
+
+/** 날짜에 보관 기간 더하기 (개월·년은 달력 기준) */
+export function addShelfLife(dateStr, shelf) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr || '');
+  if (!m || !shelf) return '';
+  const d = new Date(+m[1], +m[2] - 1, +m[3]);
+  if (shelf.unit === '일') {
+    d.setDate(d.getDate() + shelf.amount);
+    return localDateStr(d);
+  }
+  // 개월·년: 그 달에 같은 날이 없으면 말일로 (예: 1월 31일 + 1개월 → 2월 28일, 3월로 넘어가지 않게)
+  const months = shelf.unit === '년' ? shelf.amount * 12 : shelf.amount;
+  const day = d.getDate();
+  const target = new Date(d.getFullYear(), d.getMonth() + months, 1);
+  const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+  target.setDate(Math.min(day, lastDay));
+  return localDateStr(target);
+}
+
+/**
+ * 제조일을 모를 때 보관 기간으로 소비기한 추정 (추정값 표시용)
+ * 보통 제조 후 시간이 조금 지나서 사므로, 오늘부터 보관 기간의 70%만 남았다고 보고 조금 이르게 잡음
+ */
+export function estimateFromShelfLife(shelf, baseDate = '') {
+  if (!shelf) return '';
+  const full = shelf.unit === '일' ? shelf.amount : shelf.unit === '개월' ? shelf.amount * 30 : shelf.amount * 365;
+  return addDays(Math.max(1, Math.round(full * 0.7)), baseDate);
 }
 
 /**
  * AI 결과 1개를 앱에서 쓰는 식재료 형태로 정리합니다.
  */
-export function normalizeScannedItem(raw, thumbnail) {
+/** options.baseDate: 추정 소비기한의 기준일 (영수증 구매일 등, 없으면 오늘) */
+export function normalizeScannedItem(raw, thumbnail, options = {}) {
   const name = String(raw?.name || '').trim() || '이름 확인 필요';
   const category = normalizeCategory(raw?.category);
   const storage = normalizeStorage(raw?.storage);
@@ -124,7 +167,7 @@ export function normalizeScannedItem(raw, thumbnail) {
     storage,
     quantity: normalizeQuantity(raw?.quantity),
     unit: normalizeUnit(raw?.unit),
-    expiryDate: readDate || estimateExpiryDate(name, category, storage),
+    expiryDate: readDate || estimateExpiryDate(name, category, storage, options.baseDate),
     expiryEstimated: !readDate,
     confidence,
     memo: String(raw?.memo || '').trim() || 'Gemini AI 자동 인식',

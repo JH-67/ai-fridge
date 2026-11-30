@@ -158,3 +158,78 @@ export function withThinking(requestBody, option) {
 export function isThinkingConfigError(status, message) {
   return status === 400 && /think/i.test(String(message || ''));
 }
+
+// ---------- 영수증 읽기 ----------
+
+function cleanImage(payload, label) {
+  const { base64Image, mimeType = 'image/jpeg' } = payload || {};
+  const data = (base64Image || '').replace(/^data:image\/[\w.+-]+;base64,/, '');
+  if (!data) {
+    const err = new Error(`${label} 사진 데이터가 없습니다. 사진을 다시 선택해 주세요.`);
+    err.status = 400;
+    err.type = 'BAD_REQUEST';
+    throw err;
+  }
+  return { mime_type: mimeType, data };
+}
+
+/**
+ * 장보기 영수증 사진 → 식재료 목록
+ * 결과: { purchaseDate: "YYYY-MM-DD" | "", items: [{ rawName, name, category, storage, quantity, unit, isFood }] }
+ */
+export function buildReceiptRequest(payload) {
+  const image = cleanImage(payload, '영수증');
+  const prompt = `
+당신은 장보기 영수증을 읽는 AI입니다. 사진 속 영수증의 구매 품목을 읽어 냉장고 등록용 목록으로 정리해 주세요.
+
+규칙:
+1. 영수증에 실제로 인쇄된 품목만 읽으세요. 보이지 않거나 흐린 줄은 추측해서 만들지 마세요.
+2. 각 품목 필드:
+   - rawName: 영수증에 적힌 상품명 그대로
+   - name: 알아보기 쉬운 자연스러운 한국어 식재료 이름 (브랜드·용량 표기는 빼거나 간단히. 예: "CJ햇반210g*3" → "햇반", "서울우유1L" → "우유")
+   - isFood: 먹는 식품·음료·양념이면 true, 봉투·세제·휴지·생활용품·할인/포인트/합계 줄이면 false
+   - category: '채소류', '과일류', '수산물', '육류/계란', '유제품', '가공식품', '곡류/잡곡', '양념/소스', '기타' 중 하나
+   - storage: '냉장실', '냉동실', '신선실', '실온보관' 중 알맞은 곳
+   - quantity: 구매 수량 (영수증 수량 칸 또는 "*3" 같은 표기, 모르면 1)
+   - unit: 개, 팩, 봉, 병, 캔, g, kg, ml, L 중 알맞은 것
+3. purchaseDate: 영수증의 구매(거래) 날짜를 "YYYY-MM-DD"로. 보이지 않으면 "".
+4. 같은 상품이 여러 줄이면 수량을 합쳐 한 줄로.
+5. 반드시 순수 JSON 객체 하나만 출력: {"purchaseDate": "...", "items": [ ... ]} (마크다운 금지)
+`;
+  return {
+    contents: [{ parts: [{ text: prompt }, { inline_data: image }] }],
+    generationConfig: { temperature: 0.1, response_mime_type: 'application/json' }
+  };
+}
+
+// ---------- 포장지의 날짜 읽기 ----------
+
+/**
+ * 포장지에 인쇄된 소비기한/유통기한/제조일자 사진 → 날짜
+ * payload.today: 기기의 오늘 날짜 (두 자리 연도 해석용)
+ * 결과: { date: "YYYY-MM-DD" | "", dateType: "소비기한" | "유통기한" | "제조일자" | "", rawText, confidence }
+ */
+export function buildDateRequest(payload) {
+  const image = cleanImage(payload, '날짜');
+  const today = /^\d{4}-\d{2}-\d{2}$/.test(payload?.today || '') ? payload.today : '';
+  const prompt = `
+당신은 식품 포장지에 인쇄된 날짜를 읽는 AI입니다. 사진에서 날짜 표시를 찾아 읽어 주세요.
+${today ? `참고: 오늘은 ${today} 입니다.` : ''}
+
+규칙:
+1. 실제로 인쇄된 글자만 읽으세요. 흐려서 확실하지 않으면 date를 ""로 두세요. (추측 금지)
+2. 날짜 종류 dateType:
+   - "소비기한": 소비기한, 소비기한까지, EXP, Use by 등
+   - "유통기한": 유통기한, 까지, Best before, BB 등
+   - "제조일자": 제조일자, 제조일, MFG, 생산일 등
+   - 종류 글자가 없고 날짜만 있으면 "소비기한"으로 보세요.
+3. 여러 날짜가 있으면 소비기한 → 유통기한 → 제조일자 순서로 하나만 고르세요.
+4. 형식 해석: "26.12.15", "2026.12.15", "261215", "15/12/26"(일/월/연) 등 → "YYYY-MM-DD". 두 자리 연도는 20XX로.
+   소비기한·유통기한이면 오늘과 가까운 앞날짜가 자연스러운 해석입니다.
+5. 반드시 순수 JSON 객체 하나만 출력: {"date": "...", "dateType": "...", "rawText": "사진 속 날짜 글자 그대로", "confidence": 1~100} (마크다운 금지)
+`;
+  return {
+    contents: [{ parts: [{ text: prompt }, { inline_data: image }] }],
+    generationConfig: { temperature: 0, response_mime_type: 'application/json' }
+  };
+}

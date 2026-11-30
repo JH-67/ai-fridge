@@ -4,6 +4,7 @@ import { STORAGE_TYPES, UNITS } from '../data/constants';
 import CategoryOptions from './CategoryOptions';
 import { compressImage, THUMBNAIL_IMAGE } from '../utils/imageUtils';
 import { localDateStr } from '../utils/scanUtils';
+import ExpiryPhotoButton from './ExpiryPhotoButton';
 
 // 오늘부터 N일 뒤 (기기 시간 기준)
 const daysFromToday = (days) => {
@@ -231,6 +232,9 @@ export default function RegisterForm() {
             onChange={(e) => setExpiryDate(e.target.value)}
             className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg"
           />
+          <div className="mt-2">
+            <ExpiryPhotoButton onDate={(date) => setExpiryDate(date)} />
+          </div>
         </div>
 
         {/* Memo */}

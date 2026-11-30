@@ -1,10 +1,13 @@
 import React, { useState, useRef, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
-import { analyzeIngredientImage } from '../services/geminiService';
+import { analyzeIngredientImage, analyzeReceiptImage } from '../services/geminiService';
 import { STORAGE_TYPES, UNITS } from '../data/constants';
 import CategoryOptions from './CategoryOptions';
 import { compressImage, ANALYSIS_IMAGE, THUMBNAIL_IMAGE } from '../utils/imageUtils';
-import { normalizeScannedItem } from '../utils/scanUtils';
+import { normalizeScannedItem, normalizeDate } from '../utils/scanUtils';
+
+// 영수증은 작은 글씨를 읽어야 해서 식재료 사진보다 크게 보냄 (그래도 보통 300~500KB)
+const RECEIPT_IMAGE = { maxSize: 1600, quality: 0.85 };
 
 const compactName = (s) => String(s || '').replace(/\s+/g, '');
 
@@ -31,16 +34,31 @@ export default function AiScanner() {
   const [errorMessage, setErrorMessage] = useState('');
   const [detectedItems, setDetectedItems] = useState([]);
   const [isAnalyzed, setIsAnalyzed] = useState(false);
+  const [scanMode, setScanMode] = useState('food'); // 'food': 식재료 사진 | 'receipt': 영수증
+  const [receiptInfo, setReceiptInfo] = useState(null); // { purchaseDate, excluded }
+  const isReceipt = scanMode === 'receipt';
+
+  const changeMode = (mode) => {
+    if (mode === scanMode) return;
+    setScanMode(mode);
+    setImagePreview('');
+    setThumbnail('');
+    setDetectedItems([]);
+    setIsAnalyzed(false);
+    setReceiptInfo(null);
+    setErrorMessage('');
+  };
 
   // 사진(파일 또는 Blob)을 작게 줄여서 분석용/썸네일용으로 준비
   const preparePhoto = async (fileOrBlob) => {
     setErrorMessage('');
     setIsAnalyzed(false);
     setDetectedItems([]);
+    setReceiptInfo(null);
     try {
       const [forAnalysis, forThumbnail] = await Promise.all([
-        compressImage(fileOrBlob, ANALYSIS_IMAGE),
-        compressImage(fileOrBlob, THUMBNAIL_IMAGE)
+        compressImage(fileOrBlob, isReceipt ? RECEIPT_IMAGE : ANALYSIS_IMAGE),
+        isReceipt ? Promise.resolve('') : compressImage(fileOrBlob, THUMBNAIL_IMAGE)
       ]);
       setImagePreview(forAnalysis);
       setThumbnail(forThumbnail);
@@ -88,6 +106,27 @@ export default function AiScanner() {
     setErrorMessage('');
 
     try {
+      if (isReceipt) {
+        const { purchaseDate, items } = await analyzeReceiptImage(imagePreview, apiKey, setLoadingMessage);
+        const baseDate = normalizeDate(purchaseDate);
+        const foods = items.filter(it => it && typeof it === 'object' && it.isFood !== false && String(it.name || it.rawName || '').trim());
+        if (foods.length === 0) {
+          throw new Error(items.length
+            ? '영수증에서 식품을 찾지 못했어요. (생활용품만 있거나 글자가 흐려요) 다른 사진으로 다시 시도해 보세요.'
+            : '영수증 글자를 읽지 못했어요. 영수증을 평평하게 펴고, 밝은 곳에서 글자가 크게 나오도록 다시 찍어 주세요.');
+        }
+        const formatted = foods.map(it => normalizeScannedItem(
+          { ...it, name: it.name || it.rawName, memo: it.rawName ? `영수증: ${it.rawName}` : '영수증으로 등록', confidence: 80 },
+          '',
+          { baseDate }
+        ));
+        setReceiptInfo({ purchaseDate: baseDate, excluded: items.length - foods.length });
+        setDetectedItems(formatted);
+        setIsAnalyzed(true);
+        setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+        return;
+      }
+
       const results = await analyzeIngredientImage(imagePreview, mimeType, apiKey, (msg) => {
         setLoadingMessage(msg);
       });
@@ -170,12 +209,30 @@ export default function AiScanner() {
             <span className="material-symbols-outlined text-2xl">photo_camera</span>
           </span>
           <div>
-            <h2 className="text-base sm:text-lg font-bold text-slate-800">Gemini AI 식재료 사진 자동 분석</h2>
+            <h2 className="text-base sm:text-lg font-bold text-slate-800">{isReceipt ? '영수증으로 한 번에 등록' : 'Gemini AI 식재료 사진 자동 분석'}</h2>
             <p className="text-xs text-slate-500">
-              사진을 업로드하면 식재료 이름, 카테고리, 수량, 소비기한을 자동으로 인식합니다. 확인 후 등록하세요.
+              {isReceipt
+                ? '장보기 영수증을 찍으면 식품만 골라 이름과 수량을 읽어요. 확인·수정한 뒤 한 번에 등록하세요.'
+                : '사진을 업로드하면 식재료 이름, 카테고리, 수량, 소비기한을 자동으로 인식합니다. 확인 후 등록하세요.'}
             </p>
           </div>
         </div>
+      </div>
+
+      {/* 식재료 사진 / 영수증 선택 */}
+      <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl" role="tablist" aria-label="사진 종류">
+        {[['food', '식재료 사진', 'nutrition'], ['receipt', '영수증', 'receipt_long']].map(([id, label, icon]) => (
+          <button
+            key={id}
+            role="tab"
+            aria-selected={scanMode === id}
+            onClick={() => changeMode(id)}
+            className={`py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1 cursor-pointer ${scanMode === id ? 'bg-white text-light-primary shadow-xs' : 'text-slate-600'}`}
+          >
+            <span className="material-symbols-outlined text-base">{icon}</span>
+            {label}
+          </button>
+        ))}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -228,7 +285,12 @@ export default function AiScanner() {
               )}
             </div>
 
-            {/* 샘플 이미지 */}
+            {/* 샘플 이미지 (식재료 사진 모드에서만) */}
+            {isReceipt ? (
+              <p className="text-[11px] text-slate-500 leading-relaxed">
+                영수증을 평평하게 펴고, 품목 줄이 잘 보이도록 밝은 곳에서 찍어 주세요. 긴 영수증은 나눠서 찍어도 돼요.
+              </p>
+            ) : (
             <div>
               <span className="text-[11px] font-semibold text-slate-400 block mb-1.5">빠른 샘플 이미지:</span>
               <div className="grid grid-cols-3 gap-1.5 text-xs">
@@ -248,6 +310,7 @@ export default function AiScanner() {
                 ))}
               </div>
             </div>
+            )}
           </div>
 
           {/* 분석 실행 버튼 */}
@@ -276,7 +339,7 @@ export default function AiScanner() {
               ) : (
                 <>
                   <span className="material-symbols-outlined text-base">auto_awesome</span>
-                  <span>AI 사진 분석 시작 (식재료 인식)</span>
+                  <span>{isReceipt ? 'AI 영수증 읽기 시작' : 'AI 사진 분석 시작 (식재료 인식)'}</span>
                 </>
               )}
             </button>
@@ -296,6 +359,16 @@ export default function AiScanner() {
                 </span>
               )}
             </div>
+
+            {isAnalyzed && receiptInfo && (
+              <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg p-2.5 leading-relaxed">
+                {receiptInfo.purchaseDate
+                  ? <>영수증 구매일 <strong>{receiptInfo.purchaseDate}</strong>을 기준으로 종류별 보통 보관 기간을 더해 소비기한을 <strong>추정</strong>했어요.</>
+                  : <>구매일을 읽지 못해 오늘을 기준으로 소비기한을 <strong>추정</strong>했어요.</>}
+                {receiptInfo.excluded > 0 && <> 식품이 아닌 {receiptInfo.excluded}개 줄(봉투·생활용품·합계 등)은 뺐어요.</>}
+                {' '}포장지 날짜와 다르면 고쳐 주세요.
+              </p>
+            )}
 
             {!isAnalyzed ? (
               <div className="py-16 text-center space-y-2">

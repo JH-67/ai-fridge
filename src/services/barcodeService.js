@@ -3,7 +3,7 @@
  * 1) Netlify 함수(/.netlify/functions/barcode) — 식품안전나라(키가 있을 때) + Open Food Facts
  * 2) 함수가 없는 환경(로컬 npm run dev)에서는 브라우저에서 Open Food Facts를 직접 조회
  */
-import { normalizeCategory, estimateExpiryDate } from '../utils/scanUtils';
+import { normalizeCategory, estimateExpiryDate, parseShelfLife, estimateFromShelfLife } from '../utils/scanUtils';
 import { UNITS } from '../data/constants';
 import { parseAmount } from '../utils/quantityUtils';
 import { classifyBarcode, barcodeVariants } from '../shared/barcodeKind';
@@ -102,11 +102,13 @@ export async function lookupBarcode(rawCode) {
       storage,
       quantity,
       unit,
-      expiryDate: estimateExpiryDate(name, category, storage),
+      // 식품안전나라 보관 기간이 있으면 그걸로 추정, 없으면 종류별 보통 기간
+      expiryDate: estimateFromShelfLife(parseShelfLife(p.shelfLife)) || estimateExpiryDate(name, category, storage),
       expiryEstimated: true,
       imageUrl: p.imageUrl || '',
       memo: memoParts.join(' · '),
-      barcode: code
+      barcode: code,
+      shelfLifeText: p.shelfLife || '' // 제조일 사진으로 정확한 날짜를 계산할 때 사용
     }
   };
 }

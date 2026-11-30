@@ -3,6 +3,7 @@ import { useApp } from '../context/AppContext';
 import { STORAGE_TYPES, UNITS } from '../data/constants';
 import CategoryOptions from './CategoryOptions';
 import { lookupBarcode } from '../services/barcodeService';
+import ExpiryPhotoButton from './ExpiryPhotoButton';
 
 const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'];
 
@@ -308,9 +309,17 @@ export default function BarcodeScanner() {
                 className={`mt-0.5 w-full px-3 py-2.5 border rounded-lg text-sm text-slate-800 ${form.expiryEstimated ? 'border-amber-300' : 'border-slate-300'}`}
               />
               {form.expiryEstimated && (
-                <span className="block mt-1 text-[11px] text-amber-700">바코드에는 날짜 정보가 없어요. 포장지의 소비기한으로 고쳐 주세요.</span>
+                <span className="block mt-1 text-[11px] text-amber-700">
+                  바코드에는 날짜 정보가 없어요. {form.shelfLifeText ? `식품안전나라 보관 기간(${form.shelfLifeText})으로 조금 이르게 추정했어요. ` : ''}아래 버튼으로 포장지 날짜를 찍으면 정확하게 들어가요.
+                </span>
               )}
             </label>
+            <div className="col-span-2">
+              <ExpiryPhotoButton
+                shelfLifeText={form.shelfLifeText}
+                onDate={(date) => setField('expiryDate', date)}
+              />
+            </div>
           </div>
 
           {form.memo && <p className="text-xs text-slate-500">📝 {form.memo}</p>}
