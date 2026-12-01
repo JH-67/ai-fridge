@@ -36,14 +36,17 @@ export default function ExpiryPhotoButton({ onDate, shelfLifeText = '' }) {
       }
 
       if (r.dateType === '제조일자') {
-        const shelf = parseShelfLife(shelfLifeText);
+        // 1순위: 포장지에 적힌 기간 문구(예: "제조일로부터 12일까지"), 2순위: 식품안전나라 보관 기간
+        const labelShelf = parseShelfLife(r.shelfLifeText);
+        const shelf = labelShelf || parseShelfLife(shelfLifeText);
         if (!shelf) {
           setMsg({ type: 'error', text: `제조일자(${date})만 보여요${raw}. 소비기한이 적힌 곳을 찍거나 날짜를 직접 입력해 주세요.` });
           return;
         }
         const computed = addShelfLife(date, shelf);
-        onDate(computed, `제조일자 ${date} + 보관 기간 ${shelf.amount}${shelf.unit}`);
-        setMsg({ type: 'ok', text: `제조일자 ${date}${raw}에 식품안전나라 보관 기간(${shelf.amount}${shelf.unit})을 더해 ${computed}로 넣었어요.` });
+        const from = labelShelf ? `포장지에 적힌 기간("${r.shelfLifeText}")` : `식품안전나라 보관 기간(${shelf.amount}${shelf.unit})`;
+        onDate(computed, `제조일자 ${date} + ${shelf.amount}${shelf.unit}`);
+        setMsg({ type: 'ok', text: `제조일자 ${date}${raw}에 ${from}을 더해 ${computed}로 넣었어요. 맞는지 한 번 확인해 주세요.` });
         return;
       }
 

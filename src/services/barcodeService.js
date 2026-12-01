@@ -89,6 +89,7 @@ export async function lookupBarcode(rawCode) {
 
   const memoParts = [];
   if (p.maker) memoParts.push(p.maker);
+  if (p.originalName) memoParts.push(`원래 이름: ${p.originalName}`); // 해외 데이터 이름을 한국어로 바꾼 경우
   if (p.shelfLife) memoParts.push(`소비기한 안내: ${p.shelfLife}`);
 
   return {

@@ -15,6 +15,7 @@ import {
   buildImageRequest, buildRecipeRequest, buildReceiptRequest, buildDateRequest, parseGeminiJson,
   THINKING_OPTIONS, withThinking, isThinkingConfigError
 } from '../shared/geminiPrompts';
+import { sameDishKey } from '../utils/recipeUtils';
 
 const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -265,14 +266,17 @@ export async function generateManyRecipes(ingredients, userApiKey = '', onRetryS
   const ask = (style, avoidList) =>
     generateRecipesWithAI(ingredients, userApiKey, onRetryStatus, { ...options, count: PER_REQUEST, style, avoid: avoidList });
 
-  const seen = new Set(avoid.map(titleKey));
+  // 이름이 똑같은 것뿐 아니라, 주재료와 요리 종류가 같은 "사실상 같은 요리"도 하나만 남김
+  const ingredientNames = (ingredients || []).map(i => i?.name).filter(Boolean);
+  const keysOf = (title) => [titleKey(title), sameDishKey(title, ingredientNames)].filter(Boolean);
+  const seen = new Set(avoid.flatMap(keysOf));
   const recipes = [];
   const collect = (results) => results.forEach(r => {
     if (r.status !== 'fulfilled' || !Array.isArray(r.value)) return;
     r.value.forEach(recipe => {
-      const key = titleKey(recipe?.title);
-      if (!key || seen.has(key)) return;
-      seen.add(key);
+      const keys = keysOf(recipe?.title);
+      if (keys.length === 0 || keys.some(k => seen.has(k))) return;
+      keys.forEach(k => seen.add(k));
       recipes.push(recipe);
     });
   });
@@ -325,6 +329,7 @@ export async function readDateFromImage(base64Image, today, userApiKey = '', onR
   return {
     date: typeof obj?.date === 'string' ? obj.date : '',
     dateType: typeof obj?.dateType === 'string' ? obj.dateType : '',
+    shelfLifeText: typeof obj?.shelfLifeText === 'string' ? obj.shelfLifeText : '', // 예: "제조일로부터 12일까지"
     rawText: typeof obj?.rawText === 'string' ? obj.rawText : '',
     confidence: Number(obj?.confidence) || 0
   };

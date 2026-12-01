@@ -78,8 +78,54 @@ async function lookupOpenFoodFacts(code) {
   };
 }
 
+const HANGUL = /[가-힣]/;
+const NAME_MODEL = 'gemini-3.5-flash-lite';
+const NAME_TIMEOUT_MS = 4000;
+
+/**
+ * 상품 이름에 한글이 없으면 Gemini에게 "한국에서 부르는 제품명과 종류"를 물어 바꿔 줍니다.
+ * (예: "Shin Ramyun" / "Fideos instantáneos" → "신라면" / "라면")
+ * 키가 없거나 실패하면 원래 이름을 그대로 돌려줍니다. 바뀐 이름은 앱의 등록 확인 단계에서 사용자가 확인합니다.
+ */
+async function toKoreanName(product) {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || HANGUL.test(product.name)) return product;
+  const prompt = `다음은 해외 공개 식품 데이터에 등록된 상품 정보입니다. 한국 소비자가 부르는 이름으로 바꿔 주세요.
+상품명: ${product.name}
+브랜드: ${product.maker || '-'}
+종류: ${product.foodType || '-'}
+규칙: 한국에서 파는 제품이면 한국 포장에 적힌 제품명(예: Shin Ramyun → 신라면), 아니면 자연스러운 한국어 이름. 종류는 한국어 한두 단어(예: 라면, 우유, 과자).
+모르면 상품명을 그대로 한글로 옮기세요. 순수 JSON만: {"name": "...", "foodType": "..."}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), NAME_TIMEOUT_MS);
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${NAME_MODEL}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0, response_mime_type: 'application/json' }
+      }),
+      signal: controller.signal
+    });
+    if (!res.ok) return product;
+    const data = await res.json();
+    const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+    const parsed = JSON.parse(text.replace(/^```(?:json)?|```$/g, '').trim());
+    const obj = Array.isArray(parsed) ? parsed[0] : parsed;
+    const name = typeof obj?.name === 'string' ? obj.name.trim() : '';
+    if (!name || !HANGUL.test(name)) return product;
+    const foodType = typeof obj?.foodType === 'string' && HANGUL.test(obj.foodType) ? obj.foodType.trim() : product.foodType;
+    return { ...product, name, foodType, originalName: product.name };
+  } catch {
+    return product;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function handler(event) {
-  const code = String(event.queryStringParameters?.code || '').replace(/D/g, '');
+  const code = String(event.queryStringParameters?.code || '').replace(/\D/g, '');
   if (code.length < 8 || code.length > 14) {
     return json(400, { error: { message: '바코드 번호는 숫자 8~14자리여야 합니다.' } });
   }
@@ -108,7 +154,11 @@ export async function handler(event) {
   for (const variant of barcodeVariants(code)) {
     try {
       const product = await lookupOpenFoodFacts(variant);
-      if (product) return json(200, { found: true, code, kind, source: 'Open Food Facts', product, tried });
+      if (product) {
+        // 해외 공개 데이터는 이름이 영어 등으로 적혀 있는 경우가 많음 → 한국에서 부르는 이름으로 바꿔 줌
+        const translated = await toKoreanName(product);
+        return json(200, { found: true, code, kind, source: 'Open Food Facts', product: translated, tried });
+      }
     } catch (e) {
       errors.push(`Open Food Facts(${variant}): ${e.message}`);
     }

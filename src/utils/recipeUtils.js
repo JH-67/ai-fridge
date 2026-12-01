@@ -112,3 +112,48 @@ export function planDeduction(haveList) {
     return { name, amount, fridgeItem, after: null };
   });
 }
+
+// ---------------------------------------------------------------------------
+// 사실상 같은 레시피 찾기
+// "계란우유찜" / "계란물 우유찜" / "계란 우유찜"처럼 이름 글자만 조금 다른 같은 요리를 하나로 봅니다.
+// 기준: 이름에 들어 있는 내 재료(주재료)가 같고, 요리 종류(찜·국·볶음밥 등 끝말)가 같으면 같은 요리.
+// ---------------------------------------------------------------------------
+
+// 같은 재료를 다르게 부르는 말
+const NAME_ALIASES = [['달걀', '계란'], ['에그', '계란']];
+
+// 요리 종류 끝말 (긴 것부터 맞춰 봄: 볶음밥이 볶음보다 먼저)
+const DISH_TYPES = [
+  '김치찌개', '된장찌개', '비빔국수', '비빔밥', '비빔면', '볶음밥', '볶음면', '볶음우동', '덮밥', '김밥', '주먹밥',
+  '찌개', '전골', '국수', '우동', '라면', '파스타', '리조또', '그라탱', '그라탕', '스튜', '수프', '스프', '카레',
+  '샐러드', '샌드위치', '토스트', '오믈렛', '스크램블', '프리타타', '팬케이크', '부침개', '아포가토', '푸딩', '스무디', '라떼',
+  '볶음', '무침', '조림', '구이', '튀김', '말이', '찜', '탕', '국', '죽', '전', '밥', '면'
+];
+
+function applyAliases(text) {
+  let t = text;
+  NAME_ALIASES.forEach(([from, to]) => { t = t.split(from).join(to); });
+  return t;
+}
+
+/**
+ * 레시피 이름으로 "같은 요리" 판단용 키를 만듭니다.
+ * @param {string} title 레시피 이름
+ * @param {string[]} ingredientNames 냉장고 재료 이름들
+ * @returns {string} 주재료와 요리 종류를 알아낼 수 있으면 "요리종류|재료1,재료2", 아니면 '' (이름 비교만 사용)
+ */
+export function sameDishKey(title, ingredientNames = []) {
+  const t = applyAliases(compact(title));
+  if (!t) return '';
+  const names = [...new Set(ingredientNames.map(n => applyAliases(compact(n))).filter(n => n.length >= 2))]
+    .sort((a, b) => b.length - a.length);
+  const found = [];
+  let rest = t;
+  names.forEach(n => {
+    if (rest.includes(n)) { found.push(n); rest = rest.split(n).join(' '); }
+  });
+  if (found.length === 0) return '';
+  const dish = DISH_TYPES.find(d => t.endsWith(d));
+  if (!dish) return '';
+  return `${dish}|${found.sort().join(',')}`;
+}
