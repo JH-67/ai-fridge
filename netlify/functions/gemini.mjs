@@ -9,7 +9,7 @@
 
 // 요청 문구와 응답 해석은 앱과 함께 쓰는 파일에서 가져옵니다.
 import {
-  buildImageRequest, buildRecipeRequest, buildReceiptRequest, buildDateRequest, parseGeminiJson,
+  buildImageRequest, buildRecipeRequest, buildReceiptRequest, buildDateRequest, buildOrderRequest, parseGeminiJson,
   THINKING_OPTIONS, withThinking, isThinkingConfigError
 } from '../../src/shared/geminiPrompts.js';
 
@@ -238,6 +238,7 @@ export async function handler(event) {
     else if (action === 'recommend_recipe') reqPayload = buildRecipeRequest(payload);
     else if (action === 'analyze_receipt') reqPayload = buildReceiptRequest(payload);
     else if (action === 'read_date') reqPayload = buildDateRequest(payload);
+    else if (action === 'analyze_order') reqPayload = buildOrderRequest(payload);
     else return errorResponse(400, 'BAD_REQUEST', `알 수 없는 action: ${action}`);
 
     const { data, usedModel } = await callGeminiWithFallback(apiKey, reqPayload, startTime);

@@ -6,6 +6,10 @@ import { useAccountSync, newFridgeId } from './useAccountSync';
 import { loadNotifySettings, saveNotifySettings, setWarningDays } from '../utils/notifySettings';
 import { isPushOnThisDevice } from '../services/pushClient';
 import { loadIconOverrides, rememberIconForName } from '../data/foodIcons';
+import {
+  loadExtras, saveExtrasLocal, removeExtrasLocal, normalizeExtras,
+  addToShopping, makeLogEntries, frequentItems as computeFrequentItems, LOG_LIMIT
+} from '../utils/fridgeExtras';
 
 const AppContext = createContext();
 
@@ -119,12 +123,54 @@ export function AppProvider({ children }) {
   // Toast / in-app notification banner
   const [toastMessage, setToastMessage] = useState(null);
 
+  // 지금 냉장고의 장보기 목록·다 먹음/버림 기록 (로그인하면 가족과 공유)
+  const [extras, setExtras] = useState(() => loadExtras(currentUser));
+  useEffect(() => {
+    setExtras(loadExtras(currentUser));
+  }, [currentUser]);
+
   // 계정 로그인·동기화 (Firebase 설정이 없으면 아무것도 하지 않음)
   const { account, accountActions, remoteRef, itemsVersion } = useAccountSync({
     users, setUsers, currentUser, setCurrentUser,
     ingredients, setIngredients, ingredientsFidRef,
-    customCategories, setCustomCategories, setToastMessage
+    customCategories, setCustomCategories, setToastMessage,
+    extras, setExtras
   });
+
+  // 기록·등록에 남길 내 이름 (로그인했을 때만: 닉네임 → 구글 이름 → 이메일 앞부분)
+  const myName = account.status === 'signedIn'
+    ? (account.profile?.nickname || account.user?.displayName || String(account.user?.email || '').split('@')[0] || '').trim()
+    : '';
+
+  // 장보기·기록 바꾸기: 화면 → 이 기기 사본 → (로그인 중이면) 서버
+  const updateExtras = (change) => {
+    const fid = currentUser;
+    setExtras(prev => {
+      const next = normalizeExtras(change(prev));
+      saveExtrasLocal(fid, next);
+      remoteRef.current?.updateExtras(fid, next);
+      return next;
+    });
+  };
+
+  const addShoppingItems = (entries) => {
+    let added = [];
+    updateExtras(prev => {
+      const r = addToShopping(prev.shopping, entries, myName);
+      added = r.added;
+      return { ...prev, shopping: r.list };
+    });
+    return added.length;
+  };
+  const toggleShoppingItem = (id) => updateExtras(prev => ({
+    ...prev, shopping: prev.shopping.map(s => (s.id === id ? { ...s, done: !s.done } : s))
+  }));
+  const removeShoppingItems = (ids) => {
+    const set = new Set(ids);
+    updateExtras(prev => ({ ...prev, shopping: prev.shopping.filter(s => !set.has(s.id)) }));
+  };
+
+  const frequentItems = useMemo(() => computeFrequentItems(extras.log, ingredients), [extras.log, ingredients]);
 
   // 냉장고 선택 창 열림 여부 (홈 상단, 헤더, 마이페이지 어디서나 열 수 있도록 공유)
   const [fridgeModalOpen, setFridgeModalOpen] = useState(false);
@@ -350,6 +396,7 @@ export function AppProvider({ children }) {
   const addIngredient = (newItem) => {
     const itemWithId = {
       ...newItem,
+      ...(myName && !newItem.addedBy ? { addedBy: myName } : {}), // 가족 중 누가 등록했는지
       id: `item-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
       createdAt: new Date().toISOString()
     };
@@ -360,6 +407,7 @@ export function AppProvider({ children }) {
   const addMultipleIngredients = (newItems) => {
     const itemsWithIds = newItems.map((item, idx) => ({
       ...item,
+      ...(myName && !item.addedBy ? { addedBy: myName } : {}),
       id: `item-${Date.now()}-${idx}-${Math.random().toString(36).substr(2, 4)}`,
       createdAt: new Date().toISOString()
     }));
@@ -405,6 +453,25 @@ export function AppProvider({ children }) {
       setSelectedIngredientId(null);
       setCurrentTab('dashboard');
     }
+  };
+
+  /**
+   * 다 먹음 / 버림: 기록을 남기고 냉장고에서 뺌
+   * @param {string[]} ids 식재료 id
+   * @param {'eaten'|'discarded'} type
+   * @param {{ toShopping?: boolean }} options toShopping이면 장보기 목록에도 넣음
+   */
+  const finishIngredients = (ids, type, options = {}) => {
+    const idSet = new Set(ids);
+    const targets = ingredients.filter(i => idSet.has(i.id));
+    if (targets.length === 0) return 0;
+    const entries = makeLogEntries(targets, type, myName);
+    updateExtras(prev => {
+      const shopping = options.toShopping ? addToShopping(prev.shopping, targets, myName).list : prev.shopping;
+      return { shopping, log: [...prev.log, ...entries].slice(-LOG_LIMIT) };
+    });
+    deleteIngredients(ids);
+    return targets.length;
   };
 
   // 즐겨찾기 켜기/끄기 (식재료에 favorite 필드만 추가, 기존 데이터는 그대로)
@@ -577,6 +644,7 @@ export function AppProvider({ children }) {
     setUsers(prev => prev.filter(u => u.id !== id));
     localStorage.removeItem(`fridgeon_items_${id}`);
     localStorage.removeItem(`fridgeon_recipes_${id}`);
+    removeExtrasLocal(id);
     // 로그인 중: 내가 만든 냉장고면 서버에서도 삭제, 공유받은 냉장고면 나만 빠지기
     remoteRef.current?.removeFridge(id);
     return true;
@@ -637,6 +705,13 @@ export function AppProvider({ children }) {
     updateIngredient,
     deleteIngredient,
     deleteIngredients,
+    finishIngredients,
+    extras,
+    addShoppingItems,
+    toggleShoppingItem,
+    removeShoppingItems,
+    frequentItems,
+    myName,
     toggleFavorite,
     consumeIngredient,
     fridgeModalOpen,

@@ -209,6 +209,49 @@ export function buildReceiptRequest(payload) {
   };
 }
 
+// ---------- 온라인 주문내역 (쿠팡·마켓컬리 등) ----------
+
+/**
+ * 온라인 쇼핑몰 주문내역 → 냉장고 등록용 목록 (영수증과 같은 모양으로 돌려줌)
+ * payload: { base64Image?, mimeType?, text? } — 주문내역 화면 캡처 사진, 또는 복사해 붙여 넣은 글 (둘 중 하나 이상)
+ * 결과: { purchaseDate, items: [{ rawName, name, isFood, category, storage, quantity, unit }] }
+ */
+export function buildOrderRequest(payload) {
+  const text = String(payload?.text || '').slice(0, 6000).trim();
+  const hasImage = !!String(payload?.base64Image || '').trim();
+  if (!text && !hasImage) {
+    const err = new Error('주문내역 사진이나 글이 없습니다. 캡처를 고르거나 주문내역 글을 붙여 넣어 주세요.');
+    err.status = 400;
+    err.type = 'BAD_REQUEST';
+    throw err;
+  }
+  const prompt = `
+당신은 온라인 쇼핑몰(쿠팡, 마켓컬리, SSG, 이마트몰, 네이버 장보기 등)의 주문내역을 읽는 AI입니다.
+${hasImage ? '사진은 주문내역 또는 주문 상세 화면을 캡처한 것입니다.' : ''}${text ? '아래 글은 주문내역 화면에서 복사해 붙여 넣은 것입니다.' : ''}
+주문한 상품을 냉장고 등록용 목록으로 정리해 주세요.
+
+규칙:
+1. 실제로 보이는 주문 상품만 읽으세요. 추천 상품, 광고, 배송비, 쿠폰, 할인, 합계 줄은 빼세요. 추측해서 만들지 마세요.
+2. 각 품목 필드:
+   - rawName: 화면에 적힌 상품명 그대로 (길면 앞부분만)
+   - name: 알아보기 쉬운 한국어 식재료 이름 (브랜드·용량·옵션은 빼기. 예: "곰곰 국산 콩나물, 300g, 2개" → "콩나물", "[KF365] 1등급 무항생제 대란 30구" → "계란")
+   - isFood: 먹는 식품·음료·양념이면 true, 생활용품·주방용품·기타면 false
+   - category: '채소류', '과일류', '수산물', '육류/계란', '유제품', '가공식품', '곡류/잡곡', '양념/소스', '기타' 중 하나
+   - storage: '냉장실', '냉동실', '신선실', '실온보관' 중 알맞은 곳 (냉동 상품은 냉동실)
+   - quantity: 주문 수량 ("2개", "x 2", "수량 2" 등). 상품명 속 묶음 수("300g, 2개")도 수량으로 보세요. 모르면 1
+   - unit: 개, 팩, 봉, 병, 캔, g, kg, ml, L 중 알맞은 것
+3. purchaseDate: 주문일 또는 도착(배송완료)일을 "YYYY-MM-DD"로. 도착일이 보이면 도착일을 우선. 연도가 없으면 ${new Date().getFullYear()}년으로. 보이지 않으면 "".
+4. 같은 상품이 여러 번 나오면 수량을 합쳐 한 줄로.
+5. 반드시 순수 JSON 객체 하나만 출력: {"purchaseDate": "...", "items": [ ... ]} (마크다운 금지)
+${text ? `\n[붙여 넣은 주문내역 글]\n${text}\n` : ''}`;
+  const parts = [{ text: prompt }];
+  if (hasImage) parts.push({ inline_data: cleanImage(payload, '주문내역') });
+  return {
+    contents: [{ parts }],
+    generationConfig: { temperature: 0.1, response_mime_type: 'application/json' }
+  };
+}
+
 // ---------- 포장지의 날짜 읽기 ----------
 
 /**

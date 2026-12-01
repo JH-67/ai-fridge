@@ -12,7 +12,7 @@
  */
 
 import {
-  buildImageRequest, buildRecipeRequest, buildReceiptRequest, buildDateRequest, parseGeminiJson,
+  buildImageRequest, buildRecipeRequest, buildReceiptRequest, buildDateRequest, buildOrderRequest, parseGeminiJson,
   THINKING_OPTIONS, withThinking, isThinkingConfigError
 } from '../shared/geminiPrompts';
 import { sameDishKey } from '../utils/recipeUtils';
@@ -94,6 +94,7 @@ function buildRequestBody(action, payload) {
   if (action === 'recommend_recipe') return buildRecipeRequest(payload);
   if (action === 'analyze_receipt') return buildReceiptRequest(payload);
   if (action === 'read_date') return buildDateRequest(payload);
+  if (action === 'analyze_order') return buildOrderRequest(payload);
   throw new GeminiError(`알 수 없는 요청입니다: ${action}`);
 }
 
@@ -316,6 +317,24 @@ export async function analyzeReceiptImage(base64Image, userApiKey = '', onRetryS
     return { purchaseDate: typeof first.purchaseDate === 'string' ? first.purchaseDate : '', items: first.items };
   }
   // AI가 품목 배열만 돌려준 경우
+  if (Array.isArray(result) && result.length && result.every(r => r && r.name)) {
+    return { purchaseDate: '', items: result };
+  }
+  return { purchaseDate: '', items: [] };
+}
+
+/**
+ * 온라인 쇼핑몰 주문내역(캡처 사진 또는 붙여 넣은 글) → { purchaseDate, items }
+ * 영수증과 같은 모양으로 돌려주므로 화면에서 같은 방식으로 확인·등록합니다.
+ */
+export async function analyzeOrder({ base64Image = '', text = '' }, userApiKey = '', onRetryStatus = null) {
+  const payload = { text };
+  if (base64Image) Object.assign(payload, { base64Image, mimeType: 'image/jpeg' });
+  const result = await callGeminiBackend('analyze_order', payload, userApiKey, onRetryStatus);
+  const first = Array.isArray(result) ? result[0] : result;
+  if (first && Array.isArray(first.items)) {
+    return { purchaseDate: typeof first.purchaseDate === 'string' ? first.purchaseDate : '', items: first.items };
+  }
   if (Array.isArray(result) && result.length && result.every(r => r && r.name)) {
     return { purchaseDate: '', items: result };
   }

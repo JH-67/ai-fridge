@@ -14,13 +14,16 @@ export default function IngredientDetail() {
     setSelectedIngredientId,
     updateIngredient,
     deleteIngredient,
+    finishIngredients,
     toggleFavorite,
-    setCurrentTab
+    setCurrentTab,
+    setToastMessage
   } = useApp();
 
   const item = ingredients.find(i => i.id === selectedIngredientId);
 
   const [isEditing, setIsEditing] = useState(false);
+  const [alsoShopping, setAlsoShopping] = useState(false);
   const [showQuantitySheet, setShowQuantitySheet] = useState(false);
   const [showIconPicker, setShowIconPicker] = useState(false);
 
@@ -63,10 +66,19 @@ export default function IngredientDetail() {
     setIsEditing(false);
   };
 
+  // 잘못 넣은 것: 기록 없이 삭제
   const handleDelete = () => {
-    if (window.confirm(`'${item.name}' 식재료를 냉장고에서 삭제하시겠습니까?`)) {
+    if (window.confirm(`'${item.name}'을(를) 기록 없이 삭제할까요?\n(다 먹었거나 버렸다면 아래 '다 먹었어요 / 버렸어요'를 눌러 주세요. 한 달 리포트에 들어가요.)`)) {
       deleteIngredient(item.id);
     }
+  };
+
+  // 다 먹음 / 버림: 한 달 리포트용 기록을 남기고 냉장고에서 뺌
+  const handleFinish = (type) => {
+    const name = item.name;
+    finishIngredients([item.id], type, { toShopping: alsoShopping });
+    setToastMessage(`${name}: ${type === 'eaten' ? '다 먹음' : '버림'}으로 기록했어요.${alsoShopping ? ' 장보기 목록에도 넣었어요.' : ''}`);
+    setTimeout(() => setToastMessage(null), 3000);
   };
 
   return (
@@ -283,6 +295,7 @@ export default function IngredientDetail() {
                 <span className="text-slate-400 block mb-0.5">등록일</span>
                 <span className="text-xs text-slate-600">
                   {formatDate(item.createdAt?.split("T")[0]) || "최근"}
+                  {item.addedBy && <> · <strong className="text-slate-700">{item.addedBy}</strong> 등록</>}
                 </span>
               </div>
             </div>
@@ -316,6 +329,37 @@ export default function IngredientDetail() {
                 <span className="material-symbols-outlined text-base">tune</span>
                 <span>사용한 양 빼기 · 수량 수정</span>
               </button>
+            </div>
+
+            {/* 다 먹음 / 버림 */}
+            <div className="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
+              <div>
+                <h4 className="font-bold text-slate-800 text-xs sm:text-sm flex items-center gap-1">
+                  <span className="material-symbols-outlined text-light-primary text-base">task_alt</span>
+                  다 먹었거나 버렸나요?
+                </h4>
+                <p className="text-[11px] text-slate-400">냉장고에서 빼면서 기록해요. 장보기 탭의 한 달 리포트에서 버린 식재료 수를 볼 수 있어요.</p>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => handleFinish('eaten')}
+                  className="h-11 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-bold cursor-pointer flex items-center justify-center gap-1 hover:bg-emerald-100"
+                >
+                  <span className="material-symbols-outlined text-base">restaurant</span>
+                  다 먹었어요
+                </button>
+                <button
+                  onClick={() => handleFinish('discarded')}
+                  className="h-11 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold cursor-pointer flex items-center justify-center gap-1 hover:bg-rose-100"
+                >
+                  <span className="material-symbols-outlined text-base">delete_sweep</span>
+                  버렸어요
+                </button>
+              </div>
+              <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+                <input type="checkbox" checked={alsoShopping} onChange={(e) => setAlsoShopping(e.target.checked)} className="w-4 h-4 accent-emerald-600" />
+                장보기 목록에도 넣기 (다시 사야 할 때)
+              </label>
             </div>
           </div>
         )}

@@ -30,7 +30,7 @@ const MODE_LABEL = { selected: '고른 재료', expiring: '임박 재료' };
 export default function RecipeRecommendations() {
   const {
     ingredients, apiKey, currentUser, users,
-    updateIngredient, deleteIngredients, setToastMessage, setCurrentTab, notifySettings
+    updateIngredient, finishIngredients, setToastMessage, setCurrentTab, notifySettings
   } = useApp();
 
   // 홈의 '이걸로 요리' 버튼으로 들어오면 임박 재료 탭으로 시작
@@ -184,7 +184,7 @@ export default function RecipeRecommendations() {
       if (p.after.quantity <= 0) toDelete.push(p.fridgeItem.id);
       else updateIngredient(p.fridgeItem.id, { quantity: p.after.quantity, unit: p.after.unit });
     });
-    if (toDelete.length) deleteIngredients(toDelete);
+    if (toDelete.length) finishIngredients(toDelete, 'eaten'); // 요리에 다 쓴 재료는 '다 먹음'으로 기록
     setToastMessage(`요리 완료! 식재료 ${plan.filter(p => p.after).length}가지의 수량을 바꿨어요.`);
     setTimeout(() => setToastMessage(null), 3500);
   };

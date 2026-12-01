@@ -1,6 +1,6 @@
 import React, { useState, useRef, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
-import { analyzeIngredientImage, analyzeReceiptImage } from '../services/geminiService';
+import { analyzeIngredientImage, analyzeReceiptImage, analyzeOrder } from '../services/geminiService';
 import { STORAGE_TYPES, UNITS } from '../data/constants';
 import CategoryOptions from './CategoryOptions';
 import { compressImage, ANALYSIS_IMAGE, THUMBNAIL_IMAGE } from '../utils/imageUtils';
@@ -34,13 +34,16 @@ export default function AiScanner() {
   const [errorMessage, setErrorMessage] = useState('');
   const [detectedItems, setDetectedItems] = useState([]);
   const [isAnalyzed, setIsAnalyzed] = useState(false);
-  const [scanMode, setScanMode] = useState('food'); // 'food': 식재료 사진 | 'receipt': 영수증
+  const [scanMode, setScanMode] = useState('food'); // 'food': 식재료 사진 | 'receipt': 영수증 | 'order': 온라인 주문내역
   const [receiptInfo, setReceiptInfo] = useState(null); // { purchaseDate, excluded }
-  const isReceipt = scanMode === 'receipt';
+  const [orderText, setOrderText] = useState(''); // 주문내역 화면에서 복사해 붙여 넣은 글
+  const isOrder = scanMode === 'order';
+  const isReceipt = scanMode === 'receipt' || isOrder; // 주문내역도 영수증처럼 여러 품목을 한 번에 등록
 
   const changeMode = (mode) => {
     if (mode === scanMode) return;
     setScanMode(mode);
+    setOrderText('');
     setImagePreview('');
     setThumbnail('');
     setDetectedItems([]);
@@ -96,8 +99,10 @@ export default function AiScanner() {
 
   // Gemini Vision AI 분석 실행
   const handleRunAnalysis = async () => {
-    if (!imagePreview) {
-      setErrorMessage('사진에서 식재료를 분석하려면 사진을 먼저 업로드해 주세요.');
+    if (!imagePreview && !(isOrder && orderText.trim())) {
+      setErrorMessage(isOrder
+        ? '주문내역 화면 캡처를 고르거나, 주문내역 글을 복사해 붙여 넣어 주세요.'
+        : '사진에서 식재료를 분석하려면 사진을 먼저 업로드해 주세요.');
       return;
     }
 
@@ -107,16 +112,23 @@ export default function AiScanner() {
 
     try {
       if (isReceipt) {
-        const { purchaseDate, items } = await analyzeReceiptImage(imagePreview, apiKey, setLoadingMessage);
+        const source = isOrder ? '주문내역' : '영수증';
+        const { purchaseDate, items } = isOrder
+          ? await analyzeOrder({ base64Image: imagePreview, text: orderText }, apiKey, setLoadingMessage)
+          : await analyzeReceiptImage(imagePreview, apiKey, setLoadingMessage);
         const baseDate = normalizeDate(purchaseDate);
         const foods = items.filter(it => it && typeof it === 'object' && it.isFood !== false && String(it.name || it.rawName || '').trim());
         if (foods.length === 0) {
-          throw new Error(items.length
-            ? '영수증에서 식품을 찾지 못했어요. (생활용품만 있거나 글자가 흐려요) 다른 사진으로 다시 시도해 보세요.'
-            : '영수증 글자를 읽지 못했어요. 영수증을 평평하게 펴고, 밝은 곳에서 글자가 크게 나오도록 다시 찍어 주세요.');
+          throw new Error(isOrder
+            ? (items.length
+              ? '주문내역에서 식품을 찾지 못했어요. (생활용품만 있거나 글자가 흐려요) 주문 상세 화면을 다시 캡처해 보세요.'
+              : '주문내역을 읽지 못했어요. 상품 이름과 수량이 보이는 주문 상세 화면을 캡처하거나, 주문내역 글을 복사해 붙여 넣어 주세요.')
+            : (items.length
+              ? '영수증에서 식품을 찾지 못했어요. (생활용품만 있거나 글자가 흐려요) 다른 사진으로 다시 시도해 보세요.'
+              : '영수증 글자를 읽지 못했어요. 영수증을 평평하게 펴고, 밝은 곳에서 글자가 크게 나오도록 다시 찍어 주세요.'));
         }
         const formatted = foods.map(it => normalizeScannedItem(
-          { ...it, name: it.name || it.rawName, memo: it.rawName ? `영수증: ${it.rawName}` : '영수증으로 등록', confidence: 80 },
+          { ...it, name: it.name || it.rawName, memo: it.rawName ? `${source}: ${it.rawName}` : `${source}으로 등록`, confidence: 80 },
           '',
           { baseDate }
         ));
@@ -209,9 +221,13 @@ export default function AiScanner() {
             <span className="material-symbols-outlined text-2xl">photo_camera</span>
           </span>
           <div>
-            <h2 className="text-base sm:text-lg font-bold text-slate-800">{isReceipt ? '영수증으로 한 번에 등록' : 'Gemini AI 식재료 사진 자동 분석'}</h2>
+            <h2 className="text-base sm:text-lg font-bold text-slate-800">
+              {isOrder ? '온라인 주문내역으로 한 번에 등록' : isReceipt ? '영수증으로 한 번에 등록' : 'Gemini AI 식재료 사진 자동 분석'}
+            </h2>
             <p className="text-xs text-slate-500">
-              {isReceipt
+              {isOrder
+                ? '쿠팡·마켓컬리 같은 쇼핑몰의 주문내역을 캡처하거나 글을 복사해 넣으면 식품만 골라 이름과 수량을 읽어요.'
+                : isReceipt
                 ? '장보기 영수증을 찍으면 식품만 골라 이름과 수량을 읽어요. 확인·수정한 뒤 한 번에 등록하세요.'
                 : '사진을 업로드하면 식재료 이름, 카테고리, 수량, 소비기한을 자동으로 인식합니다. 확인 후 등록하세요.'}
             </p>
@@ -220,8 +236,8 @@ export default function AiScanner() {
       </div>
 
       {/* 식재료 사진 / 영수증 선택 */}
-      <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl" role="tablist" aria-label="사진 종류">
-        {[['food', '식재료 사진', 'nutrition'], ['receipt', '영수증', 'receipt_long']].map(([id, label, icon]) => (
+      <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-xl" role="tablist" aria-label="사진 종류">
+        {[['food', '식재료 사진', 'nutrition'], ['receipt', '영수증', 'receipt_long'], ['order', '온라인 주문', 'local_shipping']].map(([id, label, icon]) => (
           <button
             key={id}
             role="tab"
@@ -240,7 +256,7 @@ export default function AiScanner() {
         <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3 flex flex-col justify-between">
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-700">식재료 사진</span>
+              <span className="text-xs font-bold text-slate-700">{isOrder ? '주문내역 캡처' : isReceipt ? '영수증 사진' : '식재료 사진'}</span>
               {imagePreview && (
                 <button
                   onClick={() => {
@@ -286,7 +302,27 @@ export default function AiScanner() {
             </div>
 
             {/* 샘플 이미지 (식재료 사진 모드에서만) */}
-            {isReceipt ? (
+            {isOrder ? (
+              <div className="space-y-2">
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  쇼핑몰 앱의 <strong>주문 목록 → 주문 상세</strong> 화면을 캡처해서 &apos;앨범에서 선택&apos;으로 고르세요. 상품이 많으면 나눠서 캡처해도 돼요.
+                </p>
+                <label className="block">
+                  <span className="text-[11px] font-bold text-slate-600">또는 주문내역 글을 복사해 붙여 넣기</span>
+                  <textarea
+                    value={orderText}
+                    onChange={(e) => { setOrderText(e.target.value); setIsAnalyzed(false); }}
+                    rows={4}
+                    maxLength={6000}
+                    placeholder={'예) 곰곰 국산 콩나물, 300g, 2개\n서울우유 1L 1개 · 12/1 도착'}
+                    className="mt-1 w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-light-primary"
+                  />
+                </label>
+                <p className="text-[10px] text-slate-400 leading-relaxed">
+                  쇼핑몰 계정에 로그인해서 주문을 가져오는 방식은 쓰지 않아요. 직접 고른 캡처나 글만 읽어요.
+                </p>
+              </div>
+            ) : isReceipt ? (
               <p className="text-[11px] text-slate-500 leading-relaxed">
                 영수증을 평평하게 펴고, 품목 줄이 잘 보이도록 밝은 곳에서 찍어 주세요. 긴 영수증은 나눠서 찍어도 돼요.
               </p>
@@ -324,9 +360,9 @@ export default function AiScanner() {
 
             <button
               onClick={handleRunAnalysis}
-              disabled={isLoading || !imagePreview}
+              disabled={isLoading || !(imagePreview || (isOrder && orderText.trim()))}
               className={`w-full py-2.5 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-xs transition-all cursor-pointer ${
-                isLoading || !imagePreview
+                isLoading || !(imagePreview || (isOrder && orderText.trim()))
                   ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
                   : 'bg-light-primary text-white hover:opacity-95'
               }`}
@@ -339,7 +375,7 @@ export default function AiScanner() {
               ) : (
                 <>
                   <span className="material-symbols-outlined text-base">auto_awesome</span>
-                  <span>{isReceipt ? 'AI 영수증 읽기 시작' : 'AI 사진 분석 시작 (식재료 인식)'}</span>
+                  <span>{isOrder ? 'AI 주문내역 읽기 시작' : isReceipt ? 'AI 영수증 읽기 시작' : 'AI 사진 분석 시작 (식재료 인식)'}</span>
                 </>
               )}
             </button>
@@ -363,9 +399,9 @@ export default function AiScanner() {
             {isAnalyzed && receiptInfo && (
               <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg p-2.5 leading-relaxed">
                 {receiptInfo.purchaseDate
-                  ? <>영수증 구매일 <strong>{receiptInfo.purchaseDate}</strong>을 기준으로 종류별 보통 보관 기간을 더해 소비기한을 <strong>추정</strong>했어요.</>
+                  ? <>{isOrder ? '주문(도착)일' : '영수증 구매일'} <strong>{receiptInfo.purchaseDate}</strong>을 기준으로 종류별 보통 보관 기간을 더해 소비기한을 <strong>추정</strong>했어요.</>
                   : <>구매일을 읽지 못해 오늘을 기준으로 소비기한을 <strong>추정</strong>했어요.</>}
-                {receiptInfo.excluded > 0 && <> 식품이 아닌 {receiptInfo.excluded}개 줄(봉투·생활용품·합계 등)은 뺐어요.</>}
+                {receiptInfo.excluded > 0 && <> 식품이 아닌 {receiptInfo.excluded}개 줄({isOrder ? '생활용품 등' : '봉투·생활용품·합계 등'})은 뺐어요.</>}
                 {' '}포장지 날짜와 다르면 고쳐 주세요.
               </p>
             )}

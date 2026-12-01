@@ -3,7 +3,7 @@ import { useApp } from '../context/AppContext';
 import { STORAGE_TYPES, UNITS } from '../data/constants';
 import CategoryOptions from './CategoryOptions';
 import { compressImage, THUMBNAIL_IMAGE } from '../utils/imageUtils';
-import { localDateStr } from '../utils/scanUtils';
+import { localDateStr, estimateExpiryDate } from '../utils/scanUtils';
 import ExpiryPhotoButton from './ExpiryPhotoButton';
 
 // 오늘부터 N일 뒤 (기기 시간 기준)
@@ -14,8 +14,24 @@ const daysFromToday = (days) => {
 };
 
 export default function RegisterForm() {
-  const { addDraft, setCurrentTab, setToastMessage } = useApp();
+  const { addDraft, setCurrentTab, setToastMessage, frequentItems } = useApp();
   const nameInputRef = useRef(null);
+
+  const quickAdd = (f) => {
+    const storage = f.storage || (['가공식품', '곡류/잡곡', '양념/소스'].includes(f.category) ? '실온보관' : '냉장실');
+    addDraft({
+      name: f.name,
+      category: f.category || '기타',
+      storage,
+      quantity: 1,
+      unit: f.unit || '개',
+      expiryDate: estimateExpiryDate(f.name, f.category || '기타', storage),
+      imageUrl: '',
+      memo: '자주 사는 재료로 등록 (소비기한 추정)'
+    });
+    setToastMessage(`${f.name}을(를) 등록 대기 목록에 담았어요. 아래에서 수량·날짜를 확인해 주세요.`);
+    setTimeout(() => setToastMessage(null), 2500);
+  };
 
   const [name, setName] = useState('');
   const [category, setCategory] = useState('채소류');
@@ -87,6 +103,25 @@ export default function RegisterForm() {
           </p>
         </div>
       </div>
+
+      {/* 자주 사는 재료: 한 번 누르면 등록 대기 목록에 바로 담김 (보통 보관 기간으로 소비기한 추정) */}
+      {frequentItems.length > 0 && (
+        <div>
+          <p className="text-[11px] font-bold text-slate-600 mb-1.5">자주 사는 재료 (눌러서 바로 담기)</p>
+          <div className="flex flex-wrap gap-1.5">
+            {frequentItems.slice(0, 10).map(f => (
+              <button
+                key={f.name}
+                type="button"
+                onClick={() => quickAdd(f)}
+                className="px-2.5 py-1.5 rounded-full border border-slate-200 bg-slate-50 text-xs text-slate-700 hover:border-light-primary cursor-pointer"
+              >
+                + {f.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} className="space-y-4 text-xs">
         {/* Photo Upload with object-fit: contain */}

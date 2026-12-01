@@ -148,6 +148,18 @@ export async function renameFridgeRemote(fridgeId, name) {
   await fsMod.updateDoc(fsMod.doc(db, 'fridges', fridgeId), { name });
 }
 
+/**
+ * 장보기 목록·다 먹음/버림 기록 저장 (냉장고 문서의 shopping·log 필드)
+ * 보안 규칙상 멤버는 만든 사람·멤버 목록만 그대로 두면 다른 필드를 고칠 수 있어서 규칙을 바꿀 필요가 없어요.
+ */
+export async function updateFridgeExtras(fridgeId, extras) {
+  const { db, fsMod } = await getFirebase();
+  await fsMod.updateDoc(fsMod.doc(db, 'fridges', fridgeId), {
+    shopping: extras.shopping || [],
+    log: extras.log || []
+  });
+}
+
 /** 만든 사람이면 냉장고와 식재료를 모두 삭제, 함께 쓰는 사람이면 나만 빠지기 */
 export async function removeFridgeRemote(fridgeId, uid) {
   const { db, fsMod } = await getFirebase();

@@ -136,5 +136,6 @@ export const NAV_ITEMS = [
   { id: 'dashboard', label: '홈', icon: 'home', activeFor: ['dashboard', 'detail'] },
   { id: 'scanner', label: '상품 등록', icon: 'add_circle', activeFor: ['register', 'scanner', 'barcode'] },
   { id: 'recipes', label: '레시피', icon: 'restaurant_menu', activeFor: ['recipes'] },
+  { id: 'shopping', label: '장보기', icon: 'shopping_cart', activeFor: ['shopping'] },
   { id: 'mypage', label: '마이페이지', icon: 'person', activeFor: ['mypage'] }
 ];

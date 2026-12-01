@@ -16,10 +16,11 @@ import { isFirebaseConfigured } from '../services/firebase';
 import * as api from '../services/accountSync';
 import { toSnapshotMap, diffItems, stableStringify } from '../utils/syncUtils';
 import { disablePush } from '../services/pushClient';
+import { normalizeExtras, saveExtrasLocal } from '../utils/fridgeExtras';
 
 const MIRROR_FLAG = 'fridgeon_account_uid';          // 지금 localStorage가 어느 계정의 사본인지
 const OFFLINE_BACKUP = 'fridgeon_offline_backup';    // 로그인 전 이 기기 데이터
-const MIRRORED_PREFIXES = ['fridgeon_items_', 'fridgeon_recipes_'];
+const MIRRORED_PREFIXES = ['fridgeon_items_', 'fridgeon_recipes_', 'fridgeon_extras_'];
 const MIRRORED_KEYS = ['fridgeon_users', 'fridgeon_current_user', 'fridgeon_custom_categories'];
 
 const isMirroredKey = (k) => MIRRORED_KEYS.includes(k) || MIRRORED_PREFIXES.some(p => k.startsWith(p));
@@ -174,6 +175,14 @@ export function useAccountSync(ctx) {
       fridgesRef.current = fridges;
       publishFridgeList();
 
+      // 장보기 목록·다 먹음/버림 기록 (냉장고 문서에 함께 저장됨) → 이 기기 사본과 화면에 반영
+      fridges.forEach(f => {
+        const remote = normalizeExtras({ shopping: f.shopping, log: f.log });
+        saveExtrasLocal(f.id, remote);
+        const c = ctxRef.current;
+        if (f.id === c.currentUser && stableStringify(remote) !== stableStringify(c.extras)) c.setExtras(remote);
+      });
+
       // 냉장고마다 식재료 구독 (새로 생긴 것은 구독 시작, 없어진 것은 정리)
       const ids = new Set(fridges.map(f => f.id));
       for (const f of fridges) {
@@ -201,7 +210,8 @@ export function useAccountSync(ctx) {
       renameFridge: (id, name) => api.renameFridgeRemote(id, name).catch(reportError),
       removeFridge: (id) => api.removeFridgeRemote(id, uid).catch(reportError),
       setDefaultFridge: (id) => api.updateUserDoc(uid, { defaultFridgeId: id }).catch(reportError),
-      reassignCategory: (fridgeIds, from, to) => api.reassignCategoryRemote(fridgeIds, from, to).catch(reportError)
+      reassignCategory: (fridgeIds, from, to) => api.reassignCategoryRemote(fridgeIds, from, to).catch(reportError),
+      updateExtras: (fridgeId, extras) => api.updateFridgeExtras(fridgeId, extras).catch(reportError)
     };
   }, [stopListeners, publishFridgeList, handleItems, reportError]);
 

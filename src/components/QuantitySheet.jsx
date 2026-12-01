@@ -18,7 +18,7 @@ const QUICK_AMOUNTS = {
  * - 완전히 삭제 (확인 후)
  */
 export default function QuantitySheet({ item, onClose }) {
-  const { updateIngredient, deleteIngredient, setToastMessage } = useApp();
+  const { updateIngredient, deleteIngredient, finishIngredients, setToastMessage } = useApp();
   const [mode, setMode] = useState('use'); // 'use' | 'edit'
   const [usedAmount, setUsedAmount] = useState(() => (item.unit === 'ml' || item.unit === 'g' ? 100 : 1));
   const [usedUnit, setUsedUnit] = useState(item.unit);
@@ -40,10 +40,16 @@ export default function QuantitySheet({ item, onClose }) {
     setTimeout(() => setToastMessage(null), 3000);
   };
 
-  const removeItem = (message) => {
+  // usedUp: 다 써서 0이 된 경우 → '다 먹음'으로 기록 (한 달 리포트용)
+  const removeItem = (message, usedUp = false) => {
     if (!window.confirm(message)) return;
-    deleteIngredient(item.id);
-    notify(`${item.name}을(를) 목록에서 삭제했어요.`);
+    if (usedUp) {
+      finishIngredients([item.id], 'eaten');
+      notify(`${item.name}을(를) 다 먹음으로 기록하고 목록에서 뺐어요.`);
+    } else {
+      deleteIngredient(item.id);
+      notify(`${item.name}을(를) 목록에서 삭제했어요.`);
+    }
     onClose();
   };
 
@@ -52,7 +58,7 @@ export default function QuantitySheet({ item, onClose }) {
       const amount = Number(usedAmount);
       if (!amount || amount <= 0 || !remain) return;
       if (remain.quantity <= 0) {
-        removeItem(`${item.name}을(를) 모두 사용했어요.\n목록에서 삭제할까요?`);
+        removeItem(`${item.name}을(를) 모두 사용했어요.\n목록에서 삭제할까요?`, true);
         return;
       }
       updateIngredient(item.id, { quantity: remain.quantity, unit: remain.unit });
@@ -63,7 +69,7 @@ export default function QuantitySheet({ item, onClose }) {
 
     const qty = roundQty(Number(editQty));
     if (!(qty > 0)) {
-      removeItem(`남은 양을 0으로 하면 ${item.name}이(가) 목록에서 삭제돼요.\n삭제할까요?`);
+      removeItem(`남은 양을 0으로 하면 ${item.name}이(가) 목록에서 삭제돼요.\n삭제할까요?`, true);
       return;
     }
     updateIngredient(item.id, { quantity: qty, unit: editUnit });

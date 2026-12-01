@@ -8,6 +8,7 @@ import AiScanner from './components/AiScanner';
 import RecipeRecommendations from './components/RecipeRecommendations';
 import IngredientDetail from './components/IngredientDetail';
 import MyPage from './components/MyPage';
+import ShoppingPage from './components/ShoppingPage';
 import FridgeSwitcher from './components/FridgeSwitcher';
 import RegisterDraftList from './components/RegisterDraftList';
 import { useNetlifyBadgeOffset } from './utils/useNetlifyBadgeOffset';
@@ -154,6 +155,7 @@ export default function App() {
         {/* key: 다른 식재료로 바뀌면 상세 화면을 새로 그려서 이전 식재료의 수정 값이 남지 않게 */}
         {currentTab === 'detail' && <IngredientDetail key={selectedIngredientId} />}
         {currentTab === 'mypage' && <MyPage />}
+        {currentTab === 'shopping' && <ShoppingPage />}
         {REGISTER_TABS.includes(currentTab) && <RegisterDraftList />}
       </main>
 

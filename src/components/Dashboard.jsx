@@ -15,6 +15,8 @@ export default function Dashboard() {
     setSelectedIngredientId,
     toggleFavorite,
     deleteIngredients,
+    finishIngredients,
+    setToastMessage,
     categories,
     notifySettings
   } = useApp();
@@ -133,8 +135,20 @@ export default function Dashboard() {
     const targets = ingredients.filter(i => selectedIdSet.has(i.id));
     if (targets.length === 0) return;
     const names = targets.slice(0, 5).map(i => i.name).join(', ') + (targets.length > 5 ? ` 외 ${targets.length - 5}가지` : '');
-    if (!window.confirm(`선택한 식재료 ${targets.length}가지를 삭제할까요?\n${names}\n\n삭제하면 되돌릴 수 없어요.`)) return;
+    if (!window.confirm(`선택한 식재료 ${targets.length}가지를 기록 없이 삭제할까요?\n${names}\n\n다 먹었거나 버렸다면 '다 먹음' / '버림'을 눌러 주세요. 한 달 리포트에 들어가요.`)) return;
     deleteIngredients(targets.map(i => i.id));
+    exitSelectMode();
+  };
+
+  // 선택한 식재료를 다 먹음 / 버림으로 기록하고 빼기
+  const handleFinishSelected = (type) => {
+    const targets = ingredients.filter(i => selectedIdSet.has(i.id));
+    if (targets.length === 0) return;
+    const word = type === 'eaten' ? '다 먹음' : '버림';
+    if (!window.confirm(`선택한 식재료 ${targets.length}가지를 '${word}'으로 기록하고 냉장고에서 뺄까요?`)) return;
+    finishIngredients(targets.map(i => i.id), type);
+    setToastMessage(`${targets.length}가지를 '${word}'으로 기록했어요.`);
+    setTimeout(() => setToastMessage(null), 3000);
     exitSelectMode();
   };
 
@@ -397,14 +411,30 @@ export default function Dashboard() {
               />
               {selectedIds.length > 0 ? `${selectedIds.length}개 선택됨` : '전체 선택'}
             </label>
-            <button
-              onClick={handleDeleteSelected}
-              disabled={selectedIds.length === 0}
-              className="h-9 px-3 rounded-lg bg-rose-500 text-white text-sm font-bold flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              <span className="material-symbols-outlined text-base">delete</span>
-              삭제
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => handleFinishSelected('eaten')}
+                disabled={selectedIds.length === 0}
+                className="h-9 px-2.5 rounded-lg bg-emerald-600 text-white text-xs sm:text-sm font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                다 먹음
+              </button>
+              <button
+                onClick={() => handleFinishSelected('discarded')}
+                disabled={selectedIds.length === 0}
+                className="h-9 px-2.5 rounded-lg bg-amber-500 text-white text-xs sm:text-sm font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                버림
+              </button>
+              <button
+                onClick={handleDeleteSelected}
+                disabled={selectedIds.length === 0}
+                aria-label="기록 없이 삭제"
+                className="h-9 px-2.5 rounded-lg bg-rose-500 text-white text-sm font-bold flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <span className="material-symbols-outlined text-base">delete</span>
+              </button>
+            </div>
           </div>
         )}
 
@@ -481,6 +511,7 @@ export default function Dashboard() {
                     <p className="text-sm text-slate-700 mt-0.5">
                       <strong className="font-bold">{item.quantity}{item.unit}</strong>
                       <span className="text-xs text-slate-400"> · {item.storage || '냉장실'} · {item.category}</span>
+                      {item.addedBy && <span className="text-xs text-slate-400"> · {item.addedBy}</span>}
                     </p>
                     <div className="flex items-center gap-1.5 mt-1">
                       <span className={`inline-flex px-2 py-0.5 text-[11px] rounded-full font-bold whitespace-nowrap ${badgeClass}`}>
