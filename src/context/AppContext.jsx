@@ -8,7 +8,8 @@ import { isPushOnThisDevice } from '../services/pushClient';
 import { loadIconOverrides, rememberIconForName } from '../data/foodIcons';
 import {
   loadExtras, saveExtrasLocal, removeExtrasLocal, normalizeExtras,
-  addToShopping, makeLogEntries, frequentItems as computeFrequentItems, LOG_LIMIT
+  addToShopping, makeLogEntries, frequentItems as computeFrequentItems, LOG_LIMIT,
+  pinFrequent, unpinFrequent, sameName
 } from '../utils/fridgeExtras';
 
 const AppContext = createContext();
@@ -170,7 +171,15 @@ export function AppProvider({ children }) {
     updateExtras(prev => ({ ...prev, shopping: prev.shopping.filter(s => !set.has(s.id)) }));
   };
 
-  const frequentItems = useMemo(() => computeFrequentItems(extras.log, ingredients), [extras.log, ingredients]);
+  const frequentItems = useMemo(
+    () => computeFrequentItems(extras.log, ingredients, 12, extras.frequent),
+    [extras.log, ingredients, extras.frequent]
+  );
+
+  // 자주 사는 재료로 직접 고정 / 빼기 (가족과 공유)
+  const isPinnedFrequent = (name) => extras.frequent.some(f => sameName(f.name, name));
+  const pinFrequentItems = (items) => updateExtras(prev => ({ ...prev, frequent: pinFrequent(prev.frequent, items) }));
+  const unpinFrequentItem = (name) => updateExtras(prev => ({ ...prev, frequent: unpinFrequent(prev.frequent, name) }));
 
   // 냉장고 선택 창 열림 여부 (홈 상단, 헤더, 마이페이지 어디서나 열 수 있도록 공유)
   const [fridgeModalOpen, setFridgeModalOpen] = useState(false);
@@ -711,6 +720,9 @@ export function AppProvider({ children }) {
     toggleShoppingItem,
     removeShoppingItems,
     frequentItems,
+    isPinnedFrequent,
+    pinFrequentItems,
+    unpinFrequentItem,
     myName,
     toggleFavorite,
     consumeIngredient,

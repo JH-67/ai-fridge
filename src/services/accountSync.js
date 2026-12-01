@@ -156,7 +156,8 @@ export async function updateFridgeExtras(fridgeId, extras) {
   const { db, fsMod } = await getFirebase();
   await fsMod.updateDoc(fsMod.doc(db, 'fridges', fridgeId), {
     shopping: extras.shopping || [],
-    log: extras.log || []
+    log: extras.log || [],
+    frequent: extras.frequent || []
   });
 }
 

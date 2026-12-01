@@ -114,9 +114,9 @@ export default function RegisterForm() {
                 key={f.name}
                 type="button"
                 onClick={() => quickAdd(f)}
-                className="px-2.5 py-1.5 rounded-full border border-slate-200 bg-slate-50 text-xs text-slate-700 hover:border-light-primary cursor-pointer"
+                className={`px-2.5 py-1.5 rounded-full border text-xs hover:border-light-primary cursor-pointer ${f.pinned ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-slate-50 text-slate-700'}`}
               >
-                + {f.name}
+                {f.pinned ? '★' : '+'} {f.name}
               </button>
             ))}
           </div>

@@ -16,6 +16,7 @@ export default function Dashboard() {
     toggleFavorite,
     deleteIngredients,
     finishIngredients,
+    pinFrequentItems,
     setToastMessage,
     categories,
     notifySettings
@@ -137,6 +138,16 @@ export default function Dashboard() {
     const names = targets.slice(0, 5).map(i => i.name).join(', ') + (targets.length > 5 ? ` 외 ${targets.length - 5}가지` : '');
     if (!window.confirm(`선택한 식재료 ${targets.length}가지를 기록 없이 삭제할까요?\n${names}\n\n다 먹었거나 버렸다면 '다 먹음' / '버림'을 눌러 주세요. 한 달 리포트에 들어가요.`)) return;
     deleteIngredients(targets.map(i => i.id));
+    exitSelectMode();
+  };
+
+  // 선택한 식재료를 자주 사는 재료로 등록 (냉장고에는 그대로 둠)
+  const handlePinSelected = () => {
+    const targets = ingredients.filter(i => selectedIdSet.has(i.id));
+    if (targets.length === 0) return;
+    pinFrequentItems(targets);
+    setToastMessage(`${targets.length}가지를 자주 사는 재료로 등록했어요. 장보기·직접 입력 화면에서 바로 추가할 수 있어요.`);
+    setTimeout(() => setToastMessage(null), 3000);
     exitSelectMode();
   };
 
@@ -412,6 +423,15 @@ export default function Dashboard() {
               {selectedIds.length > 0 ? `${selectedIds.length}개 선택됨` : '전체 선택'}
             </label>
             <div className="flex items-center gap-1.5">
+              <button
+                onClick={handlePinSelected}
+                disabled={selectedIds.length === 0}
+                aria-label="자주 사는 재료로 등록"
+                title="자주 사는 재료로 등록"
+                className="h-9 px-2.5 rounded-lg bg-white/15 text-white text-sm font-bold flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <span className="material-symbols-outlined text-base">shopping_basket</span>
+              </button>
               <button
                 onClick={() => handleFinishSelected('eaten')}
                 disabled={selectedIds.length === 0}

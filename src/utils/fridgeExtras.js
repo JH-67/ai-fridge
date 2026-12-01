@@ -12,13 +12,34 @@ export const SHOPPING_LIMIT = 100;  // 장보기 목록 최대 개수
 
 const keyOf = (fridgeId) => `fridgeon_extras_${fridgeId}`;
 
-export const emptyExtras = () => ({ shopping: [], log: [] });
+export const FREQUENT_LIMIT = 30;   // 직접 고른 '자주 사는 재료' 최대 개수
+
+export const emptyExtras = () => ({ shopping: [], log: [], frequent: [] });
 
 export function normalizeExtras(raw) {
   return {
     shopping: Array.isArray(raw?.shopping) ? raw.shopping.filter(s => s && s.name).slice(0, SHOPPING_LIMIT) : [],
-    log: Array.isArray(raw?.log) ? raw.log.filter(l => l && l.name).slice(-LOG_LIMIT) : []
+    log: Array.isArray(raw?.log) ? raw.log.filter(l => l && l.name).slice(-LOG_LIMIT) : [],
+    // 직접 고른 자주 사는 재료 [{ name, category, storage, unit }]
+    frequent: Array.isArray(raw?.frequent) ? raw.frequent.filter(f => f && f.name).slice(0, FREQUENT_LIMIT) : []
   };
+}
+
+export const sameName = (a, b) => compactNameOf(a) === compactNameOf(b);
+function compactNameOf(s) { return String(s || '').replace(/\s+/g, '').toLowerCase(); }
+
+/** 자주 사는 재료로 고정 (이미 있으면 그대로) */
+export function pinFrequent(frequent, items) {
+  const next = [...frequent];
+  items.forEach(i => {
+    if (!i?.name || next.some(f => sameName(f.name, i.name))) return;
+    next.unshift({ name: String(i.name).trim(), category: i.category || '기타', storage: i.storage || '', unit: i.unit || '개' });
+  });
+  return next.slice(0, FREQUENT_LIMIT);
+}
+
+export function unpinFrequent(frequent, name) {
+  return frequent.filter(f => !sameName(f.name, name));
 }
 
 export function loadExtras(fridgeId) {
@@ -78,7 +99,15 @@ export function makeLogEntries(items, type, by = '') {
  * 자주 사는 재료: 기록(다 먹음·버림)과 지금 냉장고 목록을 합쳐 많이 나온 이름 순서
  * 결과: [{ name, category, storage, unit, count }]
  */
-export function frequentItems(log, ingredients, limit = 12) {
+export function frequentItems(log, ingredients, limit = 12, pinned = []) {
+  const pinnedList = (pinned || []).map(p => ({ ...p, unit: p.unit || '개', category: p.category || '기타', count: Infinity, pinned: true }));
+  const pinnedKeys = new Set(pinnedList.map(p => compactName(p.name)));
+  const auto = autoFrequent(log, ingredients).filter(a => !pinnedKeys.has(compactName(a.name)));
+  // 직접 고른 것은 모두 앞에, 그다음 기록으로 찾은 것
+  return [...pinnedList, ...auto].slice(0, Math.max(limit, pinnedList.length));
+}
+
+function autoFrequent(log, ingredients) {
   const map = new Map();
   const bump = (src, weight) => {
     const key = compactName(src.name);
@@ -94,7 +123,7 @@ export function frequentItems(log, ingredients, limit = 12) {
   };
   (log || []).forEach(l => bump(l, 1));
   (ingredients || []).forEach(i => bump(i, 1));
-  return [...map.values()].sort((a, b) => b.count - a.count).slice(0, limit);
+  return [...map.values()].sort((a, b) => b.count - a.count);
 }
 
 const monthKey = (iso) => String(iso || '').slice(0, 7); // "2026-12"

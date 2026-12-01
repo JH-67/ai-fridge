@@ -177,7 +177,7 @@ export function useAccountSync(ctx) {
 
       // 장보기 목록·다 먹음/버림 기록 (냉장고 문서에 함께 저장됨) → 이 기기 사본과 화면에 반영
       fridges.forEach(f => {
-        const remote = normalizeExtras({ shopping: f.shopping, log: f.log });
+        const remote = normalizeExtras({ shopping: f.shopping, log: f.log, frequent: f.frequent });
         saveExtrasLocal(f.id, remote);
         const c = ctxRef.current;
         if (f.id === c.currentUser && stableStringify(remote) !== stableStringify(c.extras)) c.setExtras(remote);

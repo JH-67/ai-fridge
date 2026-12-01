@@ -45,12 +45,14 @@ function Stat({ label, value, sub, tone = 'slate' }) {
  */
 export default function ShoppingPage() {
   const {
-    users, currentUser, account, extras, frequentItems,
+    users, currentUser, account, extras, frequentItems, unpinFrequentItem,
     addShoppingItems, toggleShoppingItem, removeShoppingItems,
     addDraft, setCurrentTab, setToastMessage
   } = useApp();
 
   const [text, setText] = useState('');
+  const [editPinned, setEditPinned] = useState(false); // 자주 사는 재료 빼기 모드
+  const editing = editPinned && extras.frequent.length > 0; // 다 빼면 자동으로 편집 끝
   const fridgeName = users.find(u => u.id === currentUser)?.name || '냉장고';
   const shared = account.status === 'signedIn';
 
@@ -147,20 +149,38 @@ export default function ShoppingPage() {
           <button type="submit" className="px-4 py-2.5 bg-light-primary text-white rounded-lg text-sm font-bold cursor-pointer shrink-0">추가</button>
         </form>
 
-        {suggestions.length > 0 && (
+        {(suggestions.length > 0 || extras.frequent.length > 0) && (
           <div>
-            <p className="text-[11px] font-semibold text-slate-500 mb-1.5">자주 사는 재료 (눌러서 추가)</p>
+            <div className="flex items-center justify-between mb-1.5">
+              <p className="text-[11px] font-semibold text-slate-500">
+                {editing ? '직접 고른 재료에서 뺄 것을 누르세요' : '자주 사는 재료 (눌러서 추가)'}
+              </p>
+              {extras.frequent.length > 0 && (
+                <button onClick={() => setEditPinned(!editing)} className="text-[11px] font-bold text-light-primary cursor-pointer">
+                  {editing ? '완료' : '편집'}
+                </button>
+              )}
+            </div>
             <div className="flex flex-wrap gap-1.5">
-              {suggestions.map(f => (
+              {(editing ? extras.frequent : suggestions).map(f => (
                 <button
                   key={f.name}
-                  onClick={() => addSuggestion(f)}
-                  className="px-2.5 py-1.5 rounded-full border border-slate-200 bg-slate-50 text-xs text-slate-700 hover:border-light-primary cursor-pointer"
+                  onClick={() => (editing ? unpinFrequentItem(f.name) : addSuggestion(f))}
+                  className={`px-2.5 py-1.5 rounded-full border text-xs cursor-pointer ${
+                    editing
+                      ? 'border-rose-200 bg-rose-50 text-rose-700'
+                      : f.pinned
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:border-light-primary'
+                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-light-primary'
+                  }`}
                 >
-                  + {f.name}
+                  {editing ? `× ${f.name}` : `${f.pinned ? '★' : '+'} ${f.name}`}
                 </button>
               ))}
             </div>
+            {!editing && (
+              <p className="text-[10px] text-slate-400 mt-1.5">★는 직접 고른 재료예요. 식재료 상세 화면의 &apos;자주 사요&apos; 버튼이나 홈의 &apos;선택&apos;에서 고를 수 있어요.</p>
+            )}
           </div>
         )}
 

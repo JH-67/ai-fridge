@@ -17,7 +17,10 @@ export default function IngredientDetail() {
     finishIngredients,
     toggleFavorite,
     setCurrentTab,
-    setToastMessage
+    setToastMessage,
+    isPinnedFrequent,
+    pinFrequentItems,
+    unpinFrequentItem
   } = useApp();
 
   const item = ingredients.find(i => i.id === selectedIngredientId);
@@ -73,6 +76,15 @@ export default function IngredientDetail() {
     }
   };
 
+  // 자주 사는 재료로 고정 / 빼기 (장보기·직접 입력 화면의 버튼에 맨 앞으로 나옴)
+  const pinned = isPinnedFrequent(item.name);
+  const togglePinned = () => {
+    if (pinned) unpinFrequentItem(item.name);
+    else pinFrequentItems([item]);
+    setToastMessage(pinned ? `${item.name}을(를) 자주 사는 재료에서 뺐어요.` : `${item.name}을(를) 자주 사는 재료로 등록했어요.`);
+    setTimeout(() => setToastMessage(null), 2500);
+  };
+
   // 다 먹음 / 버림: 한 달 리포트용 기록을 남기고 냉장고에서 뺌
   const handleFinish = (type) => {
     const name = item.name;
@@ -84,19 +96,19 @@ export default function IngredientDetail() {
   return (
     <div className="max-w-2xl mx-auto space-y-4">
       {/* 상단 액션 바 */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           onClick={() => {
             setSelectedIngredientId(null);
             setCurrentTab('dashboard');
           }}
-          className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 hover:text-light-primary cursor-pointer"
+          className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 hover:text-light-primary cursor-pointer whitespace-nowrap"
         >
           <span className="material-symbols-outlined text-base">arrow_back</span>
           <span>목록으로</span>
         </button>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-1.5 [&>button]:whitespace-nowrap">
           <button
             onClick={() => toggleFavorite(item.id)}
             aria-pressed={!!item.favorite}
@@ -104,6 +116,14 @@ export default function IngredientDetail() {
           >
             <span className="material-symbols-outlined text-sm" style={item.favorite ? { fontVariationSettings: "'FILL' 1" } : undefined}>star</span>
             <span>{item.favorite ? "즐겨찾기됨" : "즐겨찾기"}</span>
+          </button>
+          <button
+            onClick={togglePinned}
+            aria-pressed={pinned}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer ${pinned ? "border-emerald-300 bg-emerald-50 text-emerald-800" : "border-slate-300 text-slate-700 hover:bg-slate-50"}`}
+          >
+            <span className="material-symbols-outlined text-sm" style={pinned ? { fontVariationSettings: "'FILL' 1" } : undefined}>shopping_basket</span>
+            <span>{pinned ? "자주 사는 재료" : "자주 사요"}</span>
           </button>
           {!isEditing && (
             <button
