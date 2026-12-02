@@ -41,6 +41,60 @@ function clearMirroredData() {
   Object.keys(localStorage).filter(isMirroredKey).forEach(k => localStorage.removeItem(k));
 }
 
+const isQuotaError = (e) => e && (e.name === 'QuotaExceededError' || e.code === 22 || /quota/i.test(e.message || ''));
+
+/** 사진(data URL)은 빼고 그림으로 보이게 (백업 크기 줄이기) */
+function stripPhotos(data) {
+  const out = {};
+  Object.entries(data).forEach(([k, v]) => {
+    if (!k.startsWith('fridgeon_items_')) { out[k] = v; return; }
+    try {
+      const list = JSON.parse(v);
+      out[k] = JSON.stringify(Array.isArray(list)
+        ? list.map(i => (String(i?.imageUrl || '').startsWith('data:') ? { ...i, imageUrl: '' } : i))
+        : list);
+    } catch (e) {
+      out[k] = v;
+    }
+  });
+  return out;
+}
+
+/**
+ * 로그인 전 이 기기 데이터를 따로 보관 (로그아웃하면 되돌려 놓음)
+ * 브라우저 저장 공간(보통 5MB)이 모자라면: 사진 뺀 백업 → 저장해 둔 레시피까지 뺀 백업 → 백업 없이 진행
+ * @returns {'full'|'light'|'none'}
+ */
+function saveOfflineBackup() {
+  const full = collectLocalData();
+  const noPhotos = stripPhotos(full);
+  const noRecipes = Object.fromEntries(Object.entries(noPhotos).filter(([k]) => !k.startsWith('fridgeon_recipes_')));
+  const attempts = [['full', full], ['light', noPhotos], ['light', noRecipes]];
+  for (const [level, data] of attempts) {
+    try {
+      localStorage.setItem(OFFLINE_BACKUP, JSON.stringify(data));
+      return level;
+    } catch (e) {
+      if (!isQuotaError(e)) throw e;
+    }
+  }
+  return 'none';
+}
+
+/** 저장 공간이 모자라도 앱이 멈추지 않게 (계정 데이터는 서버와 Firebase 캐시에 있음) */
+export function safeSetItem(key, value) {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch (e) {
+    if (isQuotaError(e)) {
+      console.warn('[저장 공간 부족] 이 기기 사본을 저장하지 못했어요:', key);
+      return false;
+    }
+    throw e;
+  }
+}
+
 function restoreOfflineBackup() {
   clearMirroredData();
   try {
@@ -106,9 +160,10 @@ export function useAccountSync(ctx) {
   const remoteRef = useRef(null); // 로그인 중일 때만 서버 쓰기 함수들
   const pendingSwitch = useRef(null); // 초대 코드로 들어간 냉장고 (목록에 나타나면 그 냉장고로 전환)
 
-  const reportError = useCallback((err) => {
-    console.error('[동기화]', err);
-    const msg = api.friendlyError(err);
+  // label: 어떤 작업에서 막혔는지 (예: '식재료 저장') — 원인 찾기용으로 메시지 앞에 붙임
+  const reportError = useCallback((err, label = '') => {
+    console.error('[동기화]', label, err);
+    const msg = `${label ? `[${label}] ` : ''}${api.friendlyError(err)}`;
     setAccount(a => ({ ...a, error: msg }));
     ctxRef.current.setToastMessage(`동기화 오류: ${msg}`);
     setTimeout(() => ctxRef.current.setToastMessage(null), 5000);
@@ -149,7 +204,7 @@ export function useAccountSync(ctx) {
   }, []);
 
   const handleItems = useCallback((fridgeId, items) => {
-    localStorage.setItem(`fridgeon_items_${fridgeId}`, JSON.stringify(items));
+    safeSetItem(`fridgeon_items_${fridgeId}`, JSON.stringify(items));
     lastSynced.current[fridgeId] = toSnapshotMap(items);
     const c = ctxRef.current;
     if (fridgeId === c.currentUser) {
@@ -188,7 +243,7 @@ export function useAccountSync(ctx) {
       for (const f of fridges) {
         if (!unsubs.current.items[f.id]) {
           unsubs.current.items[f.id] = () => {}; // 구독 준비 중 표시 (같은 냉장고를 두 번 구독하지 않도록)
-          const unsub = await api.subscribeItems(f.id, items => handleItems(f.id, items), reportError);
+          const unsub = await api.subscribeItems(f.id, items => handleItems(f.id, items), (e) => reportError(e, '식재료 받기'));
           if (unsubs.current.items[f.id]) unsubs.current.items[f.id] = unsub;
           else unsub();
         }
@@ -203,15 +258,15 @@ export function useAccountSync(ctx) {
         }
       });
       setAccount(a => (a.status === 'signedIn' ? a : { ...a, status: 'signedIn' }));
-    }, reportError);
+    }, (e) => reportError(e, '냉장고 목록 받기'));
 
     remoteRef.current = {
-      createFridge: (f) => api.createFridge(uid, f).catch(reportError),
-      renameFridge: (id, name) => api.renameFridgeRemote(id, name).catch(reportError),
-      removeFridge: (id) => api.removeFridgeRemote(id, uid).catch(reportError),
-      setDefaultFridge: (id) => api.updateUserDoc(uid, { defaultFridgeId: id }).catch(reportError),
-      reassignCategory: (fridgeIds, from, to) => api.reassignCategoryRemote(fridgeIds, from, to).catch(reportError),
-      updateExtras: (fridgeId, extras) => api.updateFridgeExtras(fridgeId, extras).catch(reportError)
+      createFridge: (f) => api.createFridge(uid, f).catch((e) => reportError(e, '냉장고 만들기')),
+      renameFridge: (id, name) => api.renameFridgeRemote(id, name).catch((e) => reportError(e, '냉장고 이름 바꾸기')),
+      removeFridge: (id) => api.removeFridgeRemote(id, uid).catch((e) => reportError(e, '냉장고 삭제·나가기')),
+      setDefaultFridge: (id) => api.updateUserDoc(uid, { defaultFridgeId: id }).catch((e) => reportError(e, '기본 냉장고 저장')),
+      reassignCategory: (fridgeIds, from, to) => api.reassignCategoryRemote(fridgeIds, from, to).catch((e) => reportError(e, '카테고리 옮기기')),
+      updateExtras: (fridgeId, extras) => api.updateFridgeExtras(fridgeId, extras).catch((e) => reportError(e, '장보기·기록 저장'))
     };
   }, [stopListeners, publishFridgeList, handleItems, reportError]);
 
@@ -221,7 +276,13 @@ export function useAccountSync(ctx) {
     if (mirroredUid === user.uid) return;
 
     if (!mirroredUid && !localStorage.getItem(OFFLINE_BACKUP)) {
-      localStorage.setItem(OFFLINE_BACKUP, JSON.stringify(collectLocalData()));
+      const level = saveOfflineBackup();
+      if (level !== 'full') {
+        ctxRef.current.setToastMessage(level === 'light'
+          ? '브라우저 저장 공간이 부족해 이 기기 데이터를 사진 없이 보관했어요. (로그아웃하면 그림으로 보여요)'
+          : '브라우저 저장 공간이 부족해 로그인 전 데이터를 따로 보관하지 못했어요. 계정에 올린 데이터는 그대로예요.');
+        setTimeout(() => ctxRef.current.setToastMessage(null), 6000);
+      }
     }
     await api.ensureUserDoc(user, pendingNickname.current);
     pendingNickname.current = '';
@@ -256,9 +317,16 @@ export function useAccountSync(ctx) {
         setAccount(a => ({ ...a, status: 'syncing', user: { uid: user.uid, email: user.email, displayName: user.displayName }, error: '' }));
         try {
           await prepareAccount(user);
+        } catch (err) {
+          // 처음 로그인 준비(이 기기 데이터 보관)가 끝나지 않았으면 이 기기 데이터를 덮어쓰지 않도록 연결하지 않음
+          reportError(err, '로그인 준비');
+          setAccount(a => ({ ...a, status: 'signedIn' }));
+          return;
+        }
+        try {
           await startListeners(user.uid);
         } catch (err) {
-          reportError(err);
+          reportError(err, '계정 연결');
           setAccount(a => ({ ...a, status: 'signedIn' }));
         }
       } else {
@@ -274,7 +342,7 @@ export function useAccountSync(ctx) {
         setAccount({ status: 'signedOut', user: null, profile: null, error: '' });
       }
     }).then(fn => { unsubscribeAuth = fn; }).catch(err => {
-      reportError(err);
+      reportError(err, '로그인 확인');
       setAccount(a => ({ ...a, status: 'signedOut' }));
     });
 
@@ -294,7 +362,7 @@ export function useAccountSync(ctx) {
     const { upserts, deletes } = diffItems(prev, ctx.ingredients);
     if (!upserts.length && !deletes.length) return;
     lastSynced.current[fid] = toSnapshotMap(ctx.ingredients);
-    api.writeItemsDiff(fid, upserts, deletes).catch(reportError);
+    api.writeItemsDiff(fid, upserts, deletes).catch((e) => reportError(e, '식재료 저장'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctx.ingredients]);
 
@@ -305,7 +373,7 @@ export function useAccountSync(ctx) {
     const remote = profileRef.current.customCategories || [];
     if (stableStringify(remote) === stableStringify(ctx.customCategories)) return;
     profileRef.current = { ...profileRef.current, customCategories: ctx.customCategories };
-    api.updateUserDoc(uid, { customCategories: ctx.customCategories }).catch(reportError);
+    api.updateUserDoc(uid, { customCategories: ctx.customCategories }).catch((e) => reportError(e, '카테고리 저장'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctx.customCategories]);
 

@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useMemo, useCall
 import { INITIAL_INGREDIENTS, CATEGORIES } from '../data/constants';
 import { getExpiryStatus } from '../utils/dateUtils';
 import { findPendingNotifications, sendPendingNotifications, todayLocalStr } from '../utils/notificationUtils';
-import { useAccountSync, newFridgeId } from './useAccountSync';
+import { useAccountSync, newFridgeId, safeSetItem } from './useAccountSync';
 import { loadNotifySettings, saveNotifySettings, setWarningDays } from '../utils/notifySettings';
 import { isPushOnThisDevice } from '../services/pushClient';
 import { loadIconOverrides, rememberIconForName } from '../data/foodIcons';
@@ -252,7 +252,11 @@ export function AppProvider({ children }) {
   // Persist current ingredients to localStorage
   useEffect(() => {
     const storageKey = `fridgeon_items_${ingredientsFidRef.current}`;
-    localStorage.setItem(storageKey, JSON.stringify(ingredients));
+    // 저장 공간이 모자라도 화면은 계속 동작 (로그인 중이면 서버에 저장되어 있음)
+    if (!safeSetItem(storageKey, JSON.stringify(ingredients))) {
+      setToastMessage('브라우저 저장 공간이 부족해요. 사진이 많은 식재료를 정리하거나, 로그인하면 계정에 안전하게 저장돼요.');
+      setTimeout(() => setToastMessage(null), 5000);
+    }
   }, [ingredients]);
 
   // ---------- 소비기한 알림 ----------
